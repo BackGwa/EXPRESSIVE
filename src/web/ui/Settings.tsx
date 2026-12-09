@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { LANGUAGE_NAMES, type LanguageSetting, type MessageKey } from "../../i18n";
 import { COMPACTION_RATIOS, type ActivityDisplay, type SendKey, type TextSize, type ThemeSetting } from "../../shared/settings";
 import { ratioLabel } from "../commands";
+import { shortcutLabel } from "../shortcuts";
 import { ConfirmDialog, Dialog } from "./Dialog";
 import { Dropdown } from "./Dropdown";
 import { Field } from "./Field";
@@ -10,16 +11,17 @@ import { MemoryList } from "./MemoryList";
 import { Pressable } from "./Pressable";
 import { useAppState, useController, useT } from "./store";
 
-type Tab = "general" | "agent" | "personal" | "account";
+type Tab = "general" | "agent" | "personal" | "account" | "about";
 
 const TABS: Array<{ id: Tab; label: MessageKey; icon: IconName }> = [
   { id: "general", label: "ui.settings.tab.general", icon: "sliders" },
   { id: "agent", label: "ui.settings.tab.agent", icon: "bot" },
   { id: "personal", label: "ui.settings.tab.personal", icon: "user" },
   { id: "account", label: "ui.settings.tab.account", icon: "key" },
+  { id: "about", label: "ui.settings.tab.about", icon: "info" },
 ];
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <section className="settings-section">
       <div className="settings-section-title">{title}</div>
@@ -135,8 +137,8 @@ function GeneralTab() {
             className="settings-dropdown"
             value={app.settings.sendKey}
             options={[
-              { value: "enter", label: "↩" },
-              { value: "modEnter", label: "⌘↩" },
+              { value: "enter", label: shortcutLabel(app.platform, ["enter"]) },
+              { value: "modEnter", label: shortcutLabel(app.platform, ["mod", "enter"]) },
             ]}
             onChange={(value) => void controller.updateSettings({ sendKey: value })}
           />
@@ -255,6 +257,66 @@ function PersonalTab({ onOpenMemory }: { onOpenMemory: () => void }) {
   );
 }
 
+const REPOSITORY_URL = "https://github.com/BackGwa/EXPRESSIVE";
+
+const CONTRIBUTORS = ["BackGwa"];
+
+const OPEN_SOURCE: Array<{ name: string; license: string }> = [
+  { name: "Anthropic TypeScript SDK", license: "Apache-2.0" },
+  { name: "React", license: "MIT" },
+  { name: "React DOM", license: "MIT" },
+  { name: "react-markdown", license: "MIT" },
+  { name: "remark-gfm", license: "MIT" },
+  { name: "Lucide", license: "ISC" },
+  { name: "Pretendard", license: "OFL-1.1" },
+];
+
+function LinkRow({ label, url }: { label: string; url: string }) {
+  const controller = useController();
+  return (
+    <Pressable className="settings-row settings-link" title={url} onPress={() => void controller.openUrl(url)}>
+      <span className="settings-row-text">
+        <span className="settings-row-label">{label}</span>
+      </span>
+      <Icon name="external" size={14} />
+    </Pressable>
+  );
+}
+
+function AboutTab() {
+  const t = useT();
+  const controller = useController();
+  const app = useAppState();
+  return (
+    <>
+      <Section
+        title={
+          <Pressable className="about-logo-link" label="EXPRESSIVE" title={REPOSITORY_URL} onPress={() => void controller.openUrl(REPOSITORY_URL)}>
+            <span className="logo about-logo" />
+          </Pressable>
+        }
+      >
+        <Row label={t("ui.settings.version")}>
+          <span className="settings-row-value">{app.version}</span>
+        </Row>
+        <Row label={t("ui.settings.license")}>
+          <span className="settings-row-value">Apache-2.0</span>
+        </Row>
+      </Section>
+      <Section title={t("ui.settings.contributors")}>
+        {CONTRIBUTORS.map((id) => <LinkRow key={id} label={id} url={`https://github.com/${id}`} />)}
+      </Section>
+      <Section title={t("ui.settings.section.openSource")}>
+        {OPEN_SOURCE.map((entry) => (
+          <Row key={entry.name} label={entry.name}>
+            <span className="settings-row-value">{entry.license}</span>
+          </Row>
+        ))}
+      </Section>
+    </>
+  );
+}
+
 export function Settings() {
   const t = useT();
   const [tab, setTab] = useState<Tab>("general");
@@ -292,6 +354,7 @@ export function Settings() {
           {tab === "general" && <GeneralTab />}
           {tab === "agent" && <AgentTab />}
           {tab === "personal" && <PersonalTab onOpenMemory={() => setMemoryOpen(true)} />}
+          {tab === "about" && <AboutTab />}
           {tab === "account" && (
             <Section title={t("ui.settings.section.api")}>
               <ApiKeyRow />

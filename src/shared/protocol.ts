@@ -79,7 +79,7 @@ export interface SessionRecord {
 }
 
 export interface HostApi {
-  hello(): { locale: string; tools: HostTool[]; theme: HostTheme };
+  hello(): { locale: string; version: string; platform: "darwin" | "win32"; tools: HostTool[]; theme: HostTheme };
   theme(mode: ThemeSetting): HostTheme;
   captureContext(): CapturedContext | null;
   checkStorage(): StorageCheck;
@@ -103,6 +103,7 @@ export interface HostApi {
   readMemory(path: string): string;
   saveMemory(params: { path: string; text: string }): void;
   deleteMemory(path: string): void;
+  openUrl(url: string): void;
 }
 
 export type HostMethod = keyof HostApi;

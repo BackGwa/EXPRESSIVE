@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "dev.backgwa.expressive",
   "name": "EXPRESSIVE",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "main": "index.html",
   "host": {
     "app": "aftereffects",
@@ -36,6 +36,10 @@
   "requiredPermissions": {
     "localFileSystem": "fullAccess",
     "allowCodeGenerationFromStrings": true,
+    "launchProcess": {
+      "schemes": ["https"],
+      "extensions": []
+    },
     "network": {
       "domains": "all"
     },

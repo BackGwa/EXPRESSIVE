@@ -6,6 +6,7 @@ import type { ContextBreakdown, ModelOption } from "../providers/provider";
 import type { CapturedContext, HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
 import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
 import { callHost, onHostEvent } from "./host";
+import type { Platform } from "./shortcuts";
 import { runStage } from "./stages";
 
 export type View = "chat" | "settings";
@@ -22,6 +23,8 @@ export interface Diagnosis {
 
 export interface AppState {
   ready: boolean;
+  version: string;
+  platform: Platform;
   models: ModelOption[];
   settings: Settings;
   hasApiKey: boolean;
@@ -65,6 +68,8 @@ export class Controller {
   private locale = "en";
   private state: AppState = {
     ready: false,
+    version: "",
+    platform: "darwin",
     models: [],
     settings: DEFAULT_SETTINGS,
     hasApiKey: false,
@@ -127,7 +132,7 @@ export class Controller {
       this.locale = hello.locale;
       const settings = await callHost("loadSettings");
       this.apiKey = await callHost("loadApiKey");
-      this.update({ settings, hasApiKey: !!this.apiKey, apiKeyTail: this.apiKey?.slice(-4) ?? null, language: resolveLanguage(settings.language, this.locale), ready: true });
+      this.update({ version: hello.version, platform: hello.platform, settings, hasApiKey: !!this.apiKey, apiKeyTail: this.apiKey?.slice(-4) ?? null, language: resolveLanguage(settings.language, this.locale), ready: true });
       if (settings.theme !== "system") await this.refreshTheme();
       await this.refreshProject();
       await this.loadModels();
@@ -192,6 +197,14 @@ export class Controller {
 
   captureContext(): Promise<CapturedContext | null> {
     return callHost("captureContext");
+  }
+
+  async openUrl(url: string): Promise<void> {
+    try {
+      await callHost("openUrl", url);
+    } catch (error) {
+      this.update({ error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   async diagnose(): Promise<Diagnosis> {

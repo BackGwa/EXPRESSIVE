@@ -1,4 +1,7 @@
 declare module "uxp" {
+  const versions: { readonly uxp: string; readonly plugin: string };
+  const shell: { openExternal(url: string, developerText?: string): Promise<string> };
+
   namespace storage {
     const formats: { utf8: symbol; binary: symbol };
 

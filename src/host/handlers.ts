@@ -63,6 +63,8 @@ export const handlers: Handlers = {
   hello: () => ({
     theme: readHostTheme(),
     locale: ae.app.isoLanguage,
+    version: require("uxp").versions.plugin,
+    platform: require("os").platform() === "win32" ? "win32" : "darwin",
     tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, access: tool.access, ...(tool.stage ? { stage: tool.stage } : {}), ...(tool.native ? { native: tool.native } : {}), ...(tool.feature ? { feature: tool.feature } : {}) })),
   }),
   theme: (mode) => themeFor(mode),
@@ -114,6 +116,11 @@ export const handlers: Handlers = {
   saveMemory: ({ path, text }) => writeMemoryFile(path, text),
   deleteMemory: async (path) => {
     await deleteMemory(path);
+  },
+  openUrl: async (url) => {
+    if (!url.startsWith("https://")) throw new Error(`Only https addresses can be opened: ${url}`);
+    const failure = await require("uxp").shell.openExternal(url);
+    if (failure) throw new Error(failure);
   },
 };
 

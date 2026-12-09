@@ -18,10 +18,12 @@ declare module "aftereffects" {
     familyName: string;
     styleName: string;
     fullName: string;
+    hasGlyphsFor(text: string): boolean;
   }
 
   interface Fonts {
     readonly allFonts: Font[][];
+    getFontsByPostScriptName(name: string): Font[];
     readonly missingOrSubstitutedFonts: Font[];
   }
 

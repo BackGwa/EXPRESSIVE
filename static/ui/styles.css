@@ -1100,6 +1100,33 @@ textarea {
   mask: url("./logo.svg") no-repeat center / contain;
 }
 
+.about-logo-link {
+  display: inline-flex;
+  margin: 2px 0 4px -6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.about-logo-link:hover {
+  background-color: var(--hover);
+}
+
+.about-logo {
+  width: 119px;
+  height: 20px;
+}
+
+.settings-link {
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.settings-link:hover,
+.settings-link:hover .settings-row-label {
+  color: var(--accent-text);
+}
+
 .drawer-new {
   flex-shrink: 0;
   margin: 4px 12px 12px;

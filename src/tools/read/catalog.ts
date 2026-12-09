@@ -1,8 +1,11 @@
+import type { Font } from "aftereffects";
 import { ae, enumName, project } from "../../ae/host";
 import effectsDescription from "../../prompts/tools/list_effects.md";
+import glyphsDescription from "../../prompts/tools/check_glyphs.md";
 import fontsDescription from "../../prompts/tools/list_fonts.md";
 import queueDescription from "../../prompts/tools/get_render_queue.md";
-import { optNum, optStr } from "../input";
+import { ToolError } from "../errors";
+import { optNum, optStr, str } from "../input";
 import type { ToolDefinition } from "../types";
 import { runRead } from "./run-read";
 
@@ -64,6 +67,57 @@ export const listFonts: ToolDefinition = {
       return {
         total_matches: found.length,
         fonts: found.slice(0, limit).map((font) => ({ postscript_name: font.postScriptName, family: font.familyName, style: font.styleName })),
+        truncated: found.length > limit,
+      };
+    });
+  },
+};
+
+function fontInfo(font: Font) {
+  return { postscript_name: font.postScriptName, family: font.familyName, style: font.styleName };
+}
+
+export const checkGlyphs: ToolDefinition = {
+  name: "check_glyphs",
+  access: "read",
+  description: glyphsDescription,
+  inputSchema: {
+    type: "object",
+    properties: {
+      text: { type: "string" },
+      fonts: { type: "array", items: { type: "string" }, description: "PostScript names of the fonts to check. Omit to search the installed fonts." },
+      query: { type: "string", description: "When searching, case-insensitive text matched against family, style and PostScript name." },
+      limit: { type: "integer", minimum: 1, maximum: 200, description: "When searching, default 30." },
+    },
+    required: ["text"],
+  },
+  summarize(_input, t) {
+    return t("tool.check_glyphs");
+  },
+  execute(input) {
+    return runRead(() => {
+      const characters = [...new Set(Array.from(str(input, "text")).filter((character) => !/\s/.test(character)))];
+      if (characters.length === 0) throw new ToolError("empty_text", "The text has no characters to check other than spaces and line breaks.");
+      const text = characters.join("");
+      const names = Array.isArray(input.fonts) ? input.fonts.map(String) : null;
+      if (names) {
+        return {
+          characters_checked: characters.length,
+          fonts: names.map((name) => {
+            const font = ae.app.fonts.getFontsByPostScriptName(name)[0];
+            if (!font) return { postscript_name: name, found: false };
+            const supportsAll = font.hasGlyphsFor(text);
+            return { ...fontInfo(font), supports_all: supportsAll, ...(supportsAll ? {} : { missing: characters.filter((character) => !font.hasGlyphsFor(character)) }) };
+          }),
+        };
+      }
+      const query = optStr(input, "query");
+      const limit = optNum(input, "limit") ?? 30;
+      const found = ae.app.fonts.allFonts.flat().filter((font) => matches(query, font.familyName, font.styleName, font.postScriptName) && font.hasGlyphsFor(text));
+      return {
+        characters_checked: characters.length,
+        total_matches: found.length,
+        fonts: found.slice(0, limit).map(fontInfo),
         truncated: found.length > limit,
       };
     });

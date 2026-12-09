@@ -25,7 +25,7 @@ import { getKeyframes } from "./read/keyframes";
 import { getMediaFrame, getMediaFrames, getMediaInfo } from "./read/media";
 import { getProject } from "./read/project";
 import { getProperties } from "./read/properties";
-import { getRenderQueue, listEffects, listFonts } from "./read/catalog";
+import { checkGlyphs, getRenderQueue, listEffects, listFonts } from "./read/catalog";
 import { getSelection } from "./read/selection";
 import { listSessionsTool, readSession, searchSessions } from "./read/sessions";
 import { runScript } from "./run-script";
@@ -59,6 +59,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   getAudioActivity,
   listEffects,
   listFonts,
+  checkGlyphs,
   listPresets,
   readFile,
   listFolder,

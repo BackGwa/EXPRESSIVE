@@ -152,7 +152,7 @@ export const textToShapes: ToolDefinition = {
         layer.selected = false;
       }
       for (const layer of layers) layer.selected = true;
-      if (!ae.app.executeCommand(CREATE_SHAPES_FROM_TEXT)) throw new ToolError("command_failed", "After Effects did not run Create Shapes from Text.");
+      ae.app.executeCommand(CREATE_SHAPES_FROM_TEXT);
       const created: Array<{ layer_id: number; name: string }> = [];
       for (let i = 1; i <= comp.numLayers; i++) {
         const layer = comp.layer(i);

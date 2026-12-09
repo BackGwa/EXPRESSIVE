@@ -1,6 +1,6 @@
 {
   "name": "expressive",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "An AI agent panel for After Effects that works with your own Claude API key.",
   "license": "Apache-2.0",
