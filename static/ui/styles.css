@@ -1267,7 +1267,7 @@ textarea {
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  margin: 4px 8px 8px;
+  margin: 4px 8px 0;
   padding: 7px 8px;
   border-radius: var(--radius);
   color: var(--text);
@@ -1277,6 +1277,82 @@ textarea {
 
 .drawer-new:hover {
   background-color: var(--hover);
+}
+
+.drawer-new.is-search,
+.drawer-search {
+  margin: 2px 8px 8px;
+}
+
+.drawer-search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  color: var(--text-secondary);
+}
+
+.drawer-search-field {
+  flex-grow: 1;
+  align-self: stretch;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-ui);
+}
+
+.drawer-search-close {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+}
+
+.drawer-search-count {
+  padding: 4px 8px;
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+}
+
+.drawer-result {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 8px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: var(--font-ui);
+  cursor: pointer;
+}
+
+.drawer-result:hover {
+  background-color: var(--hover);
+}
+
+.drawer-result.is-selected {
+  background-color: var(--selected);
+}
+
+.drawer-result-excerpt {
+  color: var(--text-secondary);
+  font-size: var(--font-meta);
+}
+
+.drawer-result-project {
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+}
+
+.search-match {
+  border-radius: 3px;
+  background-color: var(--accent-soft);
+  color: inherit;
 }
 
 .drawer-list {

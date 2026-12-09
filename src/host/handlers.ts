@@ -13,6 +13,7 @@ import { deleteSkill, discardPendingSkill, installPendingSkill, listSkills, prev
 import { loadApiKey, loadSettings, removeApiKey, removeConnectorToken, saveApiKey, saveConnectorToken, saveSettings } from "../storage/settings";
 import { toErrorPayload } from "../tools/errors";
 import { findTool, TOOLS } from "../tools/registry";
+import { findSessions } from "../tools/read/sessions";
 import { SERVER_TOOL_SUMMARIES } from "../tools/server";
 import type { ToolOutcome } from "../tools/types";
 import { callConnectorTool, connectorToolOf, syncConnectors } from "./connectors";
@@ -113,6 +114,7 @@ export const handlers: Handlers = {
   saveSession: (session) => saveSession(session, session.projectId === readProjectId() && ae.app.project.file ? projectName() : null),
   deleteSession: ({ projectId, id }) => deleteSession(projectId, id),
   deleteProjectSessions: (projectId) => deleteProjectSessions(projectId),
+  searchSessions: (query) => findSessions(query, 50),
   pickFiles: async () => {
     const picked = await uxp.storage.localFileSystem.getFileForOpening({ allowMultiple: true });
     const files = Array.isArray(picked) ? picked : picked ? [picked] : [];

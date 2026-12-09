@@ -5,7 +5,7 @@ import searchDescription from "../../prompts/tools/search_sessions.md";
 import type { SessionRecord } from "../../shared/protocol";
 import { readProjectId } from "../../storage/project-meta";
 import { activeSessionId, listAllSessions, loadSession } from "../../storage/sessions";
-import type { SessionSummary } from "../../shared/protocol";
+import type { SessionSearchResult, SessionSummary } from "../../shared/protocol";
 import { ToolError } from "../errors";
 import { optNum, optStr, str } from "../input";
 import type { ToolDefinition } from "../types";
@@ -15,6 +15,7 @@ const DEFAULT_READ_COUNT = 24;
 const MESSAGE_LIMIT = 4000;
 const SEARCH_LIMIT = 30;
 const EXCERPT_RADIUS = 80;
+const UI_EXCERPT_RADIUS = 24;
 
 interface SessionMessage {
   role: "user" | "assistant";
@@ -47,10 +48,27 @@ function projectOf(summary: SessionSummary, currentProject: string | null) {
   return { project: summary.projectName ?? "Untitled project", ...(summary.projectId === currentProject ? { current_project: true } : {}) };
 }
 
-function excerpt(text: string, at: number, length: number): string {
-  const start = Math.max(0, at - EXCERPT_RADIUS);
-  const end = Math.min(text.length, at + length + EXCERPT_RADIUS);
+function excerpt(text: string, at: number, length: number, radius = EXCERPT_RADIUS): string {
+  const start = Math.max(0, at - radius);
+  const end = Math.min(text.length, at + length + radius);
   return `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ")}${end < text.length ? "…" : ""}`;
+}
+
+export async function findSessions(query: string, limit: number): Promise<SessionSearchResult[]> {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const results: SessionSearchResult[] = [];
+  for (const summary of await listAllSessions()) {
+    if (results.length === limit) break;
+    if (summary.title.toLowerCase().includes(needle)) {
+      results.push({ session: summary, excerpt: null });
+      continue;
+    }
+    const session = await loadSession(summary.projectId, summary.id);
+    const message = session ? messagesOf(session.transcript).find((entry) => entry.text.toLowerCase().includes(needle)) : undefined;
+    if (message) results.push({ session: summary, excerpt: excerpt(message.text, message.text.toLowerCase().indexOf(needle), needle.length, UI_EXCERPT_RADIUS) });
+  }
+  return results;
 }
 
 export const listSessionsTool: ToolDefinition = {

@@ -3,7 +3,7 @@ import type { Attachment, Mention } from "../agent/transcript";
 import { resolveLanguage, translator, type Language, type Translate } from "../i18n";
 import { provider } from "../providers";
 import { ProviderError, type ContextBreakdown, type ModelOption } from "../providers/provider";
-import type { CapturedContext, ConnectorStatus, HostTheme, HostTool, SkillInfo, SkillPreview, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
+import type { CapturedContext, ConnectorStatus, HostTheme, HostTool, SessionSearchResult, SkillInfo, SkillPreview, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
 import { DEFAULT_SETTINGS, type ConnectorConfig, type Settings } from "../shared/settings";
 import { randomId } from "../util/id";
 import { callHost, onHostEvent } from "./host";
@@ -174,6 +174,10 @@ export class Controller {
     }
     await callHost("deleteSession", { projectId: summary.projectId, id: summary.id });
     this.update({ sessions: await callHost("listSessions") });
+  }
+
+  searchSessions(query: string): Promise<SessionSearchResult[]> {
+    return callHost("searchSessions", query);
   }
 
   async deleteProjectSessions(projectId: string): Promise<void> {

@@ -24,6 +24,11 @@ export interface ConnectorStatus {
   tools: ConnectorToolInfo[];
 }
 
+export interface SessionSearchResult {
+  session: SessionSummary;
+  excerpt: string | null;
+}
+
 export interface SkillFile {
   path: string;
   kind: "doc" | "script";
@@ -135,6 +140,7 @@ export interface HostApi {
   saveSession(session: SessionRecord): void;
   deleteSession(params: { projectId: string; id: string }): void;
   deleteProjectSessions(projectId: string): void;
+  searchSessions(query: string): SessionSearchResult[];
   pickFiles(): Attachment[];
   listMemory(): MemoryFile[];
   readMemory(path: string): string;

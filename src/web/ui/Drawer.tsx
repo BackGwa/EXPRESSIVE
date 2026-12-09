@@ -1,10 +1,27 @@
-import { useState } from "react";
-import type { SessionSummary } from "../../shared/protocol";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { SessionSearchResult, SessionSummary } from "../../shared/protocol";
+import { Field } from "./Field";
 import { ConfirmDialog } from "./Dialog";
 import { useContextMenu } from "./Dropdown";
 import { Icon } from "./icons";
 import { Pressable } from "./Pressable";
 import { useAgentState, useAppState, useController, useT } from "./store";
+
+const SEARCH_DELAY = 200;
+
+function highlight(text: string, query: string): ReactNode {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return text;
+  const parts: ReactNode[] = [];
+  let from = 0;
+  for (let at = text.toLowerCase().indexOf(needle); at >= 0; at = text.toLowerCase().indexOf(needle, from)) {
+    if (at > from) parts.push(text.slice(from, at));
+    parts.push(<mark key={at} className="search-match">{text.slice(at, at + needle.length)}</mark>);
+    from = at + needle.length;
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
 
 interface ProjectGroup {
   projectId: string;
@@ -31,6 +48,32 @@ export function Drawer({ visible }: { visible: boolean }) {
   const [confirming, setConfirming] = useState<SessionSummary | null>(null);
   const [clearing, setClearing] = useState<{ group: ProjectGroup; name: string } | null>(null);
   const context = useContextMenu();
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SessionSearchResult[] | null>(null);
+  const searchBox = useRef<HTMLDivElement>(null);
+  const searchRequest = useRef(0);
+
+  useEffect(() => {
+    if (searching) searchBox.current?.querySelector("input")?.focus();
+  }, [searching]);
+
+  useEffect(() => {
+    const request = ++searchRequest.current;
+    if (!query.trim()) {
+      setResults(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void controller.searchSessions(query).then((found) => request === searchRequest.current && setResults(found));
+    }, SEARCH_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const closeSearch = () => {
+    setSearching(false);
+    setQuery("");
+  };
   const currentId = agent.session?.id;
   const groups = groupByProject(app.sessions, app.project.id);
   const nameOf = (group: ProjectGroup) => {
@@ -52,9 +95,45 @@ export function Drawer({ visible }: { visible: boolean }) {
           <Icon name="plus" size={14} />
           <span>{t("ui.newChat")}</span>
         </Pressable>
+        {searching ? (
+          <div ref={searchBox} className="drawer-search">
+            <Icon name="search" size={14} />
+            <Field
+              className="drawer-search-field"
+              value={query}
+              onChange={setQuery}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  closeSearch();
+                }
+              }}
+            />
+            <Pressable className="icon-button drawer-search-close" label={t("ui.close")} onPress={closeSearch}>
+              <Icon name="close" size={12} />
+            </Pressable>
+          </div>
+        ) : (
+          <Pressable className="drawer-new is-search" onPress={() => setSearching(true)}>
+            <Icon name="search" size={14} />
+            <span>{t("ui.search")}</span>
+          </Pressable>
+        )}
         <div className="drawer-list">
-          {app.sessions.length === 0 && <div className="muted small drawer-empty">{t("ui.noSessions")}</div>}
-          {groups.map((group) => {
+          {results !== null && (
+            <>
+              <div className="drawer-search-count">{results.length > 0 ? t("ui.search.results", { count: String(results.length) }) : t("ui.search.empty")}</div>
+              {results.map(({ session, excerpt }) => (
+                <Pressable key={session.id} className={`drawer-result${session.id === currentId ? " is-selected" : ""}`} onPress={() => void controller.openSession(session)} disabled={agent.running}>
+                  <span className="ellipsis">{highlight(session.title, query)}</span>
+                  {excerpt && <span className="drawer-result-excerpt ellipsis">{highlight(excerpt, query)}</span>}
+                  <span className="drawer-result-project ellipsis">{session.projectName?.replace(/\.aepx?$/i, "") ?? t("ui.untitledProject")}</span>
+                </Pressable>
+              ))}
+            </>
+          )}
+          {results === null && app.sessions.length === 0 && <div className="muted small drawer-empty">{t("ui.noSessions")}</div>}
+          {results === null && groups.map((group) => {
             const collapsed = app.settings.collapsedProjects.includes(group.projectId);
             return (
               <div key={group.projectId} className={`drawer-group${collapsed ? "" : " is-open"}`}>
