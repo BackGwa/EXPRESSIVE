@@ -1656,6 +1656,14 @@ textarea {
   color: var(--ok);
 }
 
+.warm {
+  color: var(--warm);
+}
+
+.danger {
+  color: var(--danger);
+}
+
 .push {
   margin-left: auto;
 }
@@ -1988,4 +1996,98 @@ textarea {
 .memory-list {
   display: flex;
   flex-direction: column;
+}
+
+.settings-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settings-section-head .button {
+  height: 26px;
+  padding: 0 10px;
+  gap: 4px;
+}
+
+.connector + .connector {
+  border-top: 1px solid var(--border);
+}
+
+.connector-head {
+  display: flex;
+  flex-grow: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.connector-error {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger);
+}
+
+.connector-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 12px 20px;
+  font-size: var(--font-ui);
+}
+
+.connector-error-text {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.connector-tool {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text);
+}
+
+.connector-tool > span:last-child {
+  flex-shrink: 0;
+}
+
+.connector-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.connector-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.connector-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: var(--font-ui);
+}
+
+.connector-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--font-ui);
+  line-height: 1.5;
+}
+
+.connector-warning svg {
+  margin-top: 2px;
 }

@@ -3,8 +3,9 @@ import type { Attachment, Mention } from "../agent/transcript";
 import { resolveLanguage, translator, type Language, type Translate } from "../i18n";
 import { provider } from "../providers";
 import type { ContextBreakdown, ModelOption } from "../providers/provider";
-import type { CapturedContext, HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
-import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
+import type { CapturedContext, ConnectorStatus, HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
+import { DEFAULT_SETTINGS, type ConnectorConfig, type Settings } from "../shared/settings";
+import { randomId } from "../util/id";
 import { callHost, onHostEvent } from "./host";
 import type { Platform } from "./shortcuts";
 import { runStage } from "./stages";
@@ -38,6 +39,7 @@ export interface AppState {
   error: string | null;
   contextParts: ContextBreakdown | null;
   contextError: string | null;
+  connectors: ConnectorStatus[];
 }
 
 const THEME_VARIABLES: Record<keyof HostTheme, string> = {
@@ -65,6 +67,8 @@ export class Controller {
   readonly agent: Agent;
   private apiKey: string | null = null;
   private tools: HostTool[] = [];
+  private connectorTools: HostTool[] = [];
+  private connectorSync = 0;
   private locale = "en";
   private state: AppState = {
     ready: false,
@@ -83,6 +87,7 @@ export class Controller {
     error: null,
     contextParts: null,
     contextError: null,
+    connectors: [],
   };
   private readonly listeners = new Set<() => void>();
   private contextRequest = 0;
@@ -93,7 +98,7 @@ export class Controller {
       preferences: () => this.state.settings,
       model: (id) => this.state.models.find((option) => option.id === id) ?? null,
       instructions: () => renderInstructions(this.state.settings.globalInstructions),
-      tools: () => this.tools,
+      tools: () => [...this.tools, ...this.connectorTools],
       projectId: async () => {
         const id = await callHost("ensureProjectId");
         this.update({ project: { ...this.state.project, id } });
@@ -134,6 +139,7 @@ export class Controller {
       this.apiKey = await callHost("loadApiKey");
       this.update({ version: hello.version, platform: hello.platform, settings, hasApiKey: !!this.apiKey, apiKeyTail: this.apiKey?.slice(-4) ?? null, language: resolveLanguage(settings.language, this.locale), ready: true });
       if (settings.theme !== "system") await this.refreshTheme();
+      void this.refreshConnectors();
       await this.refreshProject();
       await this.loadModels();
     } catch (error) {
@@ -285,7 +291,38 @@ export class Controller {
     this.update({ settings, language: resolveLanguage(settings.language, this.locale) });
     if (patch.model !== undefined || patch.globalInstructions !== undefined || patch.memoryEnabled !== undefined || patch.sessionReference !== undefined || patch.webAccess !== undefined || patch.rendering !== undefined || patch.scriptExecution !== undefined) void this.refreshContext();
     if (patch.theme !== undefined) void this.refreshTheme();
+    if (patch.connectors !== undefined) void this.refreshConnectors();
     await callHost("saveSettings", settings);
+  }
+
+  async refreshConnectors(): Promise<void> {
+    const request = ++this.connectorSync;
+    let sync;
+    try {
+      sync = await callHost("syncConnectors", this.state.settings.connectors);
+    } catch (error) {
+      this.update({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+    if (request !== this.connectorSync) return;
+    this.connectorTools = sync.tools;
+    this.update({ connectors: sync.statuses });
+    void this.refreshContext();
+  }
+
+  async addConnector(name: string, url: string, token: string): Promise<void> {
+    const connector: ConnectorConfig = { id: randomId(), name, url, enabled: true };
+    if (token) await callHost("saveConnectorToken", { id: connector.id, token });
+    await this.updateSettings({ connectors: [...this.state.settings.connectors, connector] });
+  }
+
+  async setConnectorEnabled(id: string, enabled: boolean): Promise<void> {
+    await this.updateSettings({ connectors: this.state.settings.connectors.map((entry) => (entry.id === id ? { ...entry, enabled } : entry)) });
+  }
+
+  async removeConnector(id: string): Promise<void> {
+    await callHost("saveConnectorToken", { id, token: null });
+    await this.updateSettings({ connectors: this.state.settings.connectors.filter((entry) => entry.id !== id) });
   }
 
   async setApiKey(key: string | null): Promise<void> {

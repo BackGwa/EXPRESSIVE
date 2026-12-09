@@ -1,4 +1,5 @@
 import type { MessageKey } from "../i18n";
+import CONNECTORS_PROMPT from "../prompts/connectors.md";
 import MEMORY_PROMPT from "../prompts/memory.md";
 import RENDER_PROMPT from "../prompts/render.md";
 import SCRIPT_PROMPT from "../prompts/script.md";
@@ -159,7 +160,8 @@ export class Agent {
 
   private systemPrompt(): string {
     const { memoryEnabled, sessionReference, webAccess, rendering, scriptExecution } = this.env.preferences();
-    return [SYSTEM_PROMPT, sessionReference && SESSIONS_PROMPT, webAccess && WEB_PROMPT, rendering && RENDER_PROMPT, scriptExecution && SCRIPT_PROMPT, memoryEnabled && MEMORY_PROMPT]
+    const connectors = this.env.tools().some((tool) => tool.connector);
+    return [SYSTEM_PROMPT, sessionReference && SESSIONS_PROMPT, webAccess && WEB_PROMPT, rendering && RENDER_PROMPT, scriptExecution && SCRIPT_PROMPT, connectors && CONNECTORS_PROMPT, memoryEnabled && MEMORY_PROMPT]
       .filter((part): part is string => typeof part === "string")
       .map((part) => part.trim())
       .join("\n\n");

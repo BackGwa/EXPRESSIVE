@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { LANGUAGE_NAMES, type LanguageSetting, type MessageKey } from "../../i18n";
-import { COMPACTION_RATIOS, type ActivityDisplay, type SendKey, type TextSize, type ThemeSetting } from "../../shared/settings";
+import { COMPACTION_RATIOS, type ActivityDisplay, type ConnectorConfig, type SendKey, type TextSize, type ThemeSetting } from "../../shared/settings";
 import { ratioLabel } from "../commands";
 import { shortcutLabel } from "../shortcuts";
 import { ConfirmDialog, Dialog } from "./Dialog";
@@ -11,11 +11,12 @@ import { MemoryList } from "./MemoryList";
 import { Pressable } from "./Pressable";
 import { useAppState, useController, useT } from "./store";
 
-type Tab = "general" | "agent" | "personal" | "account" | "about";
+type Tab = "general" | "agent" | "connectors" | "personal" | "account" | "about";
 
 const TABS: Array<{ id: Tab; label: MessageKey; icon: IconName }> = [
   { id: "general", label: "ui.settings.tab.general", icon: "sliders" },
   { id: "agent", label: "ui.settings.tab.agent", icon: "bot" },
+  { id: "connectors", label: "ui.settings.tab.connectors", icon: "plug" },
   { id: "personal", label: "ui.settings.tab.personal", icon: "user" },
   { id: "account", label: "ui.settings.tab.account", icon: "key" },
   { id: "about", label: "ui.settings.tab.about", icon: "info" },
@@ -271,6 +272,155 @@ const OPEN_SOURCE: Array<{ name: string; license: string }> = [
   { name: "Pretendard", license: "OFL-1.1" },
 ];
 
+function AddConnectorDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
+  const controller = useController();
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [invalid, setInvalid] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName("");
+    setUrl("");
+    setToken("");
+    setInvalid(false);
+  }, [open]);
+
+  const connect = () => {
+    const address = url.trim();
+    if (!name.trim() || !/^https?:\/\/\S+$/.test(address)) {
+      setInvalid(true);
+      return;
+    }
+    void controller.addConnector(name.trim(), address, token.trim()).then(onClose);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      title={t("ui.connectors.add")}
+      onClose={onClose}
+      footer={
+        <>
+          <Pressable className="button" onPress={onClose}>{t("ui.cancel")}</Pressable>
+          <Pressable className="button button-primary" onPress={connect}>{t("ui.connectors.connect")}</Pressable>
+        </>
+      }
+    >
+      <div className="connector-form">
+        <label className="connector-field">
+          <span>{t("ui.connectors.name")}</span>
+          <Field className="field" value={name} onChange={(value) => (setName(value), setInvalid(false))} />
+        </label>
+        <label className="connector-field">
+          <span>{t("ui.connectors.url")}</span>
+          <Field className="field" value={url} onChange={(value) => (setUrl(value), setInvalid(false))} onKeyDown={(event) => event.key === "Enter" && connect()} />
+        </label>
+        <label className="connector-field">
+          <span>{t("ui.connectors.token")}</span>
+          <Field password className="field" value={token} onChange={setToken} onKeyDown={(event) => event.key === "Enter" && connect()} />
+        </label>
+        {invalid && <div className="small danger">{t("ui.connectors.invalid")}</div>}
+        <div className="connector-warning">
+          <Icon name="alert" size={14} tone="warm" />
+          <span>{t("ui.connectors.warning")}</span>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function ConnectorRow({ connector, onRemove }: { connector: ConnectorConfig; onRemove: () => void }) {
+  const t = useT();
+  const controller = useController();
+  const app = useAppState();
+  const [open, setOpen] = useState(false);
+  const status = app.connectors.find((entry) => entry.id === connector.id);
+  const host = (() => {
+    try {
+      return new URL(connector.url).host;
+    } catch {
+      return connector.url;
+    }
+  })();
+  const detail = !connector.enabled ? host : status?.error ? null : status?.connected ? `${host} · ${t("ui.connectors.tools", { count: status.tools.length })}` : t("ui.connectors.connecting");
+  return (
+    <div className="connector">
+      <div className="settings-row">
+        <Pressable className="connector-head" onPress={() => setOpen(!open)}>
+          <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
+          <span className="settings-row-text">
+            <span className="settings-row-label">{connector.name}</span>
+            {detail !== null ? (
+              <span className="settings-row-description ellipsis">{detail}</span>
+            ) : (
+              <span className="settings-row-description connector-error ellipsis">
+                <Icon name="alert" size={12} tone="danger" />
+                <span>{t("ui.connectors.failed")}</span>
+              </span>
+            )}
+          </span>
+        </Pressable>
+        <Toggle on={connector.enabled} label={connector.name} onChange={(on) => void controller.setConnectorEnabled(connector.id, on)} />
+      </div>
+      {open && (
+        <div className="connector-detail">
+          {status?.error && <div className="connector-error-text">{status.error}</div>}
+          {status?.tools.map((tool) => (
+            <div key={tool.name} className="connector-tool">
+              <span className="ellipsis">{tool.name}</span>
+              <span className={tool.readOnly ? "muted" : "warm"}>{t(tool.readOnly ? "ui.connectors.read" : "ui.connectors.approval")}</span>
+            </div>
+          ))}
+          <div className="connector-actions">
+            <Pressable className="button" onPress={onRemove}>{t("ui.delete")}</Pressable>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ConnectorsTab() {
+  const t = useT();
+  const controller = useController();
+  const app = useAppState();
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<ConnectorConfig | null>(null);
+  return (
+    <>
+      <Section
+        title={
+          <div className="settings-section-head">
+            <span>{t("ui.settings.tab.connectors")}</span>
+            <Pressable className="button" onPress={() => setAdding(true)}>
+              <Icon name="plus" size={14} />
+              <span>{t("ui.connectors.addShort")}</span>
+            </Pressable>
+          </div>
+        }
+      >
+        {app.settings.connectors.map((connector) => (
+          <ConnectorRow key={connector.id} connector={connector} onRemove={() => setRemoving(connector)} />
+        ))}
+      </Section>
+      <AddConnectorDialog open={adding} onClose={() => setAdding(false)} />
+      <ConfirmDialog
+        subject={removing?.name ?? null}
+        title={t("ui.connectors.remove")}
+        confirmLabel={t("ui.delete")}
+        onConfirm={() => {
+          if (removing) void controller.removeConnector(removing.id);
+          setRemoving(null);
+        }}
+        onClose={() => setRemoving(null)}
+      />
+    </>
+  );
+}
+
 function LinkRow({ label, url }: { label: string; url: string }) {
   const controller = useController();
   return (
@@ -353,6 +503,7 @@ export function Settings() {
         <div className="settings-content">
           {tab === "general" && <GeneralTab />}
           {tab === "agent" && <AgentTab />}
+          {tab === "connectors" && <ConnectorsTab />}
           {tab === "personal" && <PersonalTab onOpenMemory={() => setMemoryOpen(true)} />}
           {tab === "about" && <AboutTab />}
           {tab === "account" && (

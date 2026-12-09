@@ -11,6 +11,13 @@ export type TextSize = "default" | "large";
 
 export type SendKey = "enter" | "modEnter";
 
+export interface ConnectorConfig {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+}
+
 export interface Settings {
   model: string;
   effort: Effort;
@@ -27,6 +34,7 @@ export interface Settings {
   sendKey: SendKey;
   globalInstructions: string;
   activityDisplay: ActivityDisplay;
+  connectors: ConnectorConfig[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -45,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sendKey: "enter",
   globalInstructions: "",
   activityDisplay: "compact",
+  connectors: [],
 };
 
 export const COMPACTION_RATIOS = [0.5, 0.7, 0.9] as const;

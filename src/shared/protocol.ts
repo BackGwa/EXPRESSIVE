@@ -3,12 +3,30 @@ import type { Language } from "../i18n";
 import type { HistoryEntry, ToolSpec } from "../providers/provider";
 import type { ToolAccess, ToolFeature, ToolOutcome, ToolStage } from "../tools/types";
 import type { Effort } from "../providers/provider";
-import type { Settings, ThemeSetting } from "./settings";
+import type { ConnectorConfig, Settings, ThemeSetting } from "./settings";
 
 export interface HostTool extends ToolSpec {
   access: ToolAccess;
   stage?: ToolStage;
   feature?: ToolFeature;
+  connector?: string;
+}
+
+export interface ConnectorToolInfo {
+  name: string;
+  readOnly: boolean;
+}
+
+export interface ConnectorStatus {
+  id: string;
+  connected: boolean;
+  error: string | null;
+  tools: ConnectorToolInfo[];
+}
+
+export interface ConnectorSync {
+  statuses: ConnectorStatus[];
+  tools: HostTool[];
 }
 
 export interface HostTheme {
@@ -104,6 +122,8 @@ export interface HostApi {
   saveMemory(params: { path: string; text: string }): void;
   deleteMemory(path: string): void;
   openUrl(url: string): void;
+  syncConnectors(connectors: ConnectorConfig[]): ConnectorSync;
+  saveConnectorToken(params: { id: string; token: string | null }): void;
 }
 
 export type HostMethod = keyof HostApi;

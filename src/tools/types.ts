@@ -10,7 +10,7 @@ export type ToolStage = "audio" | "colors" | "compare";
 
 export type ToolContent =
   | { type: "text"; text: string }
-  | { type: "image"; mediaType: "image/png"; base64: string }
+  | { type: "image"; mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"; base64: string }
   | { type: "document"; mediaType: "application/pdf"; base64: string; title: string };
 
 export interface ToolOutcome {

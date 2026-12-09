@@ -9,11 +9,12 @@ import type { HostMethod, HostParams, HostResult, ProjectInfo } from "../shared/
 import { ensureProjectId, readProjectId } from "../storage/project-meta";
 import { deleteMemory, listMemoryFiles, readMemoryFile, writeMemoryFile } from "../storage/memory";
 import { deleteSession, listSessions, loadSession, saveSession } from "../storage/sessions";
-import { loadApiKey, loadSettings, removeApiKey, saveApiKey, saveSettings } from "../storage/settings";
+import { loadApiKey, loadSettings, removeApiKey, removeConnectorToken, saveApiKey, saveConnectorToken, saveSettings } from "../storage/settings";
 import { toErrorPayload } from "../tools/errors";
 import { findTool, TOOLS } from "../tools/registry";
 import { SERVER_TOOL_SUMMARIES } from "../tools/server";
 import type { ToolOutcome } from "../tools/types";
+import { callConnectorTool, connectorToolOf, syncConnectors } from "./connectors";
 import { readHostTheme, themeFor } from "./theme";
 import { copyIntoData, outputFolder, outputFolderPath } from "./files";
 import { dataFolder } from "../storage/files";
@@ -78,10 +79,19 @@ export const handlers: Handlers = {
   describeTool: ({ name, input, language }) => {
     const tool = findTool(name);
     const t = translator(language);
+    const remote = connectorToolOf(name);
+    if (remote) return { summary: t("tool.connector", remote), changes: [t("op.connector", remote)] };
     if (!tool) return { summary: SERVER_TOOL_SUMMARIES[name]?.(input, t) ?? name, changes: [] };
     return { summary: tool.summarize(input, t), changes: tool.describeChanges?.(input, t) ?? [] };
   },
   runTool: async ({ name, input }) => {
+    if (connectorToolOf(name)) {
+      try {
+        return await callConnectorTool(name, input);
+      } catch (error) {
+        return errorOutcome(error);
+      }
+    }
     const tool = findTool(name);
     if (!tool?.execute) return errorOutcome(new Error(`There is no executable tool named ${name}.`));
     try {
@@ -117,6 +127,8 @@ export const handlers: Handlers = {
   deleteMemory: async (path) => {
     await deleteMemory(path);
   },
+  syncConnectors: (connectors) => syncConnectors(connectors),
+  saveConnectorToken: ({ id, token }) => (token ? saveConnectorToken(id, token) : removeConnectorToken(id)),
   openUrl: async (url) => {
     if (!url.startsWith("https://")) throw new Error(`Only https addresses can be opened: ${url}`);
     const failure = await require("uxp").shell.openExternal(url);
