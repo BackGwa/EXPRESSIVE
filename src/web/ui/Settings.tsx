@@ -1,22 +1,26 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LANGUAGE_NAMES, type LanguageSetting, type MessageKey } from "../../i18n";
 import { COMPACTION_RATIOS, type ActivityDisplay, type ConnectorConfig, type SendKey, type TextSize, type ThemeSetting } from "../../shared/settings";
 import { ratioLabel } from "../commands";
 import { shortcutLabel } from "../shortcuts";
 import { ConfirmDialog, Dialog } from "./Dialog";
-import { Dropdown } from "./Dropdown";
+import { ActionMenu, Dropdown } from "./Dropdown";
 import { Field } from "./Field";
 import { Icon, type IconName } from "./icons";
 import { MemoryList } from "./MemoryList";
 import { Pressable } from "./Pressable";
+import type { SkillInfo, SkillPreview } from "../../shared/protocol";
 import { useAppState, useController, useT } from "./store";
 
-type Tab = "general" | "agent" | "connectors" | "personal" | "account" | "about";
+const INSTRUCTIONS_LIMIT = 5000;
+
+type Tab = "general" | "agent" | "connectors" | "skills" | "personal" | "account" | "about";
 
 const TABS: Array<{ id: Tab; label: MessageKey; icon: IconName }> = [
   { id: "general", label: "ui.settings.tab.general", icon: "sliders" },
   { id: "agent", label: "ui.settings.tab.agent", icon: "bot" },
   { id: "connectors", label: "ui.settings.tab.connectors", icon: "plug" },
+  { id: "skills", label: "ui.settings.tab.skills", icon: "book" },
   { id: "personal", label: "ui.settings.tab.personal", icon: "user" },
   { id: "account", label: "ui.settings.tab.account", icon: "key" },
   { id: "about", label: "ui.settings.tab.about", icon: "info" },
@@ -225,8 +229,10 @@ function PersonalTab({ onOpenMemory }: { onOpenMemory: () => void }) {
   const app = useAppState();
   const [text, setText] = useState(app.settings.globalInstructions);
   const [saved, setSaved] = useState(false);
+  const length = Array.from(text).length;
+  const over = length > INSTRUCTIONS_LIMIT;
   const save = () => {
-    if (text === app.settings.globalInstructions) return;
+    if (over || text === app.settings.globalInstructions) return;
     void controller.updateSettings({ globalInstructions: text }).then(() => {
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
@@ -240,7 +246,12 @@ function PersonalTab({ onOpenMemory }: { onOpenMemory: () => void }) {
             <span className="settings-row-label">{t("ui.settings.globalInstructions")}</span>
             <span className="settings-row-description">{t("ui.settings.globalInstructionsDescription")}</span>
           </span>
-          <Field multiline className="field settings-editor" value={text} onChange={setText} onBlur={save} />
+          <div className="settings-editor-box">
+            <Field multiline className="field settings-editor" value={text} onChange={setText} onBlur={save} />
+            <span className={`settings-editor-count${over ? " is-over" : ""}`}>
+              {length.toLocaleString()} / {INSTRUCTIONS_LIMIT.toLocaleString()}
+            </span>
+          </div>
           {saved && <div className="small ok">{t("ui.settings.saved")}</div>}
         </div>
       </Section>
@@ -364,6 +375,7 @@ function ConnectorRow({ connector, onRemove }: { connector: ConnectorConfig; onR
           </span>
         </Pressable>
         <Toggle on={connector.enabled} label={connector.name} onChange={(on) => void controller.setConnectorEnabled(connector.id, on)} />
+        <ActionMenu label={t("ui.more")} actions={[{ label: t("ui.connectors.remove"), danger: true, onSelect: onRemove }]} />
       </div>
       {open && (
         <div className="connector-detail">
@@ -374,9 +386,6 @@ function ConnectorRow({ connector, onRemove }: { connector: ConnectorConfig; onR
               <span className={tool.readOnly ? "muted" : "warm"}>{t(tool.readOnly ? "ui.connectors.read" : "ui.connectors.approval")}</span>
             </div>
           ))}
-          <div className="connector-actions">
-            <Pressable className="button" onPress={onRemove}>{t("ui.delete")}</Pressable>
-          </div>
         </div>
       )}
     </div>
@@ -408,11 +417,135 @@ function ConnectorsTab() {
       </Section>
       <AddConnectorDialog open={adding} onClose={() => setAdding(false)} />
       <ConfirmDialog
-        subject={removing?.name ?? null}
+        subject={removing ? t("ui.connectors.removeConfirm", { name: removing.name }) : null}
         title={t("ui.connectors.remove")}
-        confirmLabel={t("ui.delete")}
+        confirmLabel={t("ui.remove")}
         onConfirm={() => {
           if (removing) void controller.removeConnector(removing.id);
+          setRemoving(null);
+        }}
+        onClose={() => setRemoving(null)}
+      />
+    </>
+  );
+}
+
+function scriptCount(skill: SkillInfo): number {
+  return skill.files.filter((file) => file.kind === "script").length;
+}
+
+function skillDetail(skill: SkillInfo, t: ReturnType<typeof useT>): string {
+  const count = scriptCount(skill);
+  return count > 0 ? `${skill.description} · ${t("ui.skills.scripts", { count })}` : skill.description;
+}
+
+function SkillRow({ skill, onRemove }: { skill: SkillInfo; onRemove: () => void }) {
+  const t = useT();
+  const controller = useController();
+  const app = useAppState();
+  const [open, setOpen] = useState(false);
+  const enabled = !app.settings.disabledSkills.includes(skill.name);
+  return (
+    <div className="connector">
+      <div className="settings-row">
+        <Pressable className="connector-head" onPress={() => setOpen(!open)}>
+          <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
+          <span className="settings-row-text">
+            <span className="settings-row-label">{skill.name}</span>
+            <span className="settings-row-description ellipsis">{skillDetail(skill, t)}</span>
+          </span>
+        </Pressable>
+        <Toggle on={enabled} label={skill.name} onChange={(on) => void controller.setSkillEnabled(skill.name, on)} />
+        <ActionMenu label={t("ui.more")} actions={[{ label: t("ui.skills.remove"), danger: true, onSelect: onRemove }]} />
+      </div>
+      {open && (
+        <div className="connector-detail">
+          {skill.files.map((file) => (
+            <div key={file.path} className="connector-tool">
+              <span className="ellipsis">{file.path}</span>
+              <span className={file.kind === "script" ? "warm" : "muted"}>{t(file.kind === "script" ? "ui.skills.script" : "ui.skills.doc")}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SkillsTab() {
+  const t = useT();
+  const controller = useController();
+  const app = useAppState();
+  const [preview, setPreview] = useState<SkillPreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<SkillInfo | null>(null);
+
+  const pick = () => {
+    setError(null);
+    controller
+      .previewSkill()
+      .then(setPreview)
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+  };
+  const cancel = () => {
+    setPreview(null);
+    void controller.discardSkill();
+  };
+  const install = () => {
+    setPreview(null);
+    controller.installSkill().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+  };
+
+  return (
+    <>
+      <Section
+        title={
+          <div className="settings-section-head">
+            <span>{t("ui.settings.tab.skills")}</span>
+            <Pressable className="button" onPress={pick}>
+              <Icon name="import" size={14} />
+              <span>{t("ui.skills.import")}</span>
+            </Pressable>
+          </div>
+        }
+      >
+        {error && <div className="small danger">{error}</div>}
+        {app.skills.map((skill) => (
+          <SkillRow key={skill.name} skill={skill} onRemove={() => setRemoving(skill)} />
+        ))}
+      </Section>
+      <Dialog
+        open={preview !== null}
+        title={t(preview?.exists ? "ui.skills.overwriteTitle" : "ui.skills.importTitle")}
+        onClose={cancel}
+        footer={
+          <>
+            <Pressable className="button" onPress={cancel}>{t("ui.cancel")}</Pressable>
+            <Pressable className="button button-primary" onPress={install}>{t("ui.skills.import")}</Pressable>
+          </>
+        }
+      >
+        {preview && (
+          <div className="connector-form">
+            <span className="settings-row-text">
+              <span className="settings-row-label">{preview.name}</span>
+              <span className="settings-row-description">{skillDetail(preview, t)}</span>
+            </span>
+            {scriptCount(preview) > 0 && (
+              <div className="connector-warning">
+                <Icon name="alert" size={14} tone="warm" />
+                <span>{t("ui.skills.warning")}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </Dialog>
+      <ConfirmDialog
+        subject={removing ? t("ui.skills.removeConfirm", { name: removing.name }) : null}
+        title={t("ui.skills.remove")}
+        confirmLabel={t("ui.remove")}
+        onConfirm={() => {
+          if (removing) void controller.deleteSkill(removing.name);
           setRemoving(null);
         }}
         onClose={() => setRemoving(null)}
@@ -471,12 +604,28 @@ export function Settings() {
   const t = useT();
   const [tab, setTab] = useState<Tab>("general");
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const tabs = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+
+  const measureEdges = () => {
+    const node = tabs.current;
+    if (!node) return;
+    setEdges({ start: node.scrollLeft > 1, end: node.scrollLeft + node.clientWidth < node.scrollWidth - 1 });
+  };
+
+  useEffect(() => {
+    measureEdges();
+    window.addEventListener("resize", measureEdges);
+    return () => window.removeEventListener("resize", measureEdges);
+  }, []);
 
   return (
     <div className="settings-layout">
       <div
-        className="settings-tabs"
+        ref={tabs}
+        className={`settings-tabs${edges.start ? " fade-start" : ""}${edges.end ? " fade-end" : ""}`}
         role="tablist"
+        onScroll={measureEdges}
         onWheel={(event) => {
           if (event.currentTarget.scrollWidth > event.currentTarget.clientWidth && Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY;
         }}
@@ -504,6 +653,7 @@ export function Settings() {
           {tab === "general" && <GeneralTab />}
           {tab === "agent" && <AgentTab />}
           {tab === "connectors" && <ConnectorsTab />}
+          {tab === "skills" && <SkillsTab />}
           {tab === "personal" && <PersonalTab onOpenMemory={() => setMemoryOpen(true)} />}
           {tab === "about" && <AboutTab />}
           {tab === "account" && (
@@ -513,7 +663,7 @@ export function Settings() {
           )}
         </div>
       </div>
-      <Dialog open={memoryOpen} title={t("ui.settings.memoryManage")} onClose={() => setMemoryOpen(false)}>
+      <Dialog open={memoryOpen} size="large" title={t("ui.settings.memoryManage")} onClose={() => setMemoryOpen(false)}>
         <MemoryList />
       </Dialog>
     </div>

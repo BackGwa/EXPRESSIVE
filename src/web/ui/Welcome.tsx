@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Field } from "./Field";
 import { Icon } from "./icons";
 import { Pressable } from "./Pressable";
@@ -8,12 +8,15 @@ function KeyEntry({ onBack }: { onBack: () => void }) {
   const t = useT();
   const controller = useController();
   const [key, setKey] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  const focusInput = () => box.current?.querySelector("input")?.focus();
+  useEffect(focusInput, []);
   const save = () => {
     if (key.trim()) void controller.setApiKey(key.trim());
   };
   return (
     <div className="welcome-actions welcome-step">
-      <div className="pill-input">
+      <div ref={box} className="pill-input" onMouseDown={(event) => event.target !== box.current?.querySelector("input") && (event.preventDefault(), focusInput())}>
         <Field
           password
           className="pill-input-field"

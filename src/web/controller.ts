@@ -3,7 +3,7 @@ import type { Attachment, Mention } from "../agent/transcript";
 import { resolveLanguage, translator, type Language, type Translate } from "../i18n";
 import { provider } from "../providers";
 import type { ContextBreakdown, ModelOption } from "../providers/provider";
-import type { CapturedContext, ConnectorStatus, HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
+import type { CapturedContext, ConnectorStatus, HostTheme, HostTool, SkillInfo, SkillPreview, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
 import { DEFAULT_SETTINGS, type ConnectorConfig, type Settings } from "../shared/settings";
 import { randomId } from "../util/id";
 import { callHost, onHostEvent } from "./host";
@@ -40,6 +40,7 @@ export interface AppState {
   contextParts: ContextBreakdown | null;
   contextError: string | null;
   connectors: ConnectorStatus[];
+  skills: SkillInfo[];
 }
 
 const THEME_VARIABLES: Record<keyof HostTheme, string> = {
@@ -79,7 +80,7 @@ export class Controller {
     hasApiKey: false,
     apiKeyTail: null,
     language: "en",
-    project: { id: null, name: "" },
+    project: { id: null, name: "", saved: false },
     sessions: [],
     view: "chat",
     drawerOpen: false,
@@ -88,6 +89,7 @@ export class Controller {
     contextParts: null,
     contextError: null,
     connectors: [],
+    skills: [],
   };
   private readonly listeners = new Set<() => void>();
   private contextRequest = 0;
@@ -99,6 +101,7 @@ export class Controller {
       model: (id) => this.state.models.find((option) => option.id === id) ?? null,
       instructions: () => renderInstructions(this.state.settings.globalInstructions),
       tools: () => [...this.tools, ...this.connectorTools],
+      skills: () => this.state.skills.filter((skill) => !this.state.settings.disabledSkills.includes(skill.name)),
       projectId: async () => {
         const id = await callHost("ensureProjectId");
         this.update({ project: { ...this.state.project, id } });
@@ -140,6 +143,7 @@ export class Controller {
       this.update({ version: hello.version, platform: hello.platform, settings, hasApiKey: !!this.apiKey, apiKeyTail: this.apiKey?.slice(-4) ?? null, language: resolveLanguage(settings.language, this.locale), ready: true });
       if (settings.theme !== "system") await this.refreshTheme();
       void this.refreshConnectors();
+      void this.refreshSkills();
       await this.refreshProject();
       await this.loadModels();
     } catch (error) {
@@ -163,22 +167,31 @@ export class Controller {
     }
   }
 
-  async deleteSession(id: string): Promise<void> {
-    const projectId = this.state.project.id;
-    if (!projectId) return;
-    if (this.agent.getState().session?.id === id) {
+  async deleteSession(summary: SessionSummary): Promise<void> {
+    if (this.agent.getState().session?.id === summary.id) {
       if (this.agent.getState().running) return;
       this.agent.openSession(null);
     }
-    await callHost("deleteSession", { projectId, id });
-    this.update({ sessions: await callHost("listSessions", projectId) });
+    await callHost("deleteSession", { projectId: summary.projectId, id: summary.id });
+    this.update({ sessions: await callHost("listSessions") });
   }
 
   async refreshProject(): Promise<void> {
     const project = await callHost("readProject");
+    const switched = project.id !== this.state.project.id || project.name !== this.state.project.name;
     const session = this.agent.getState().session;
-    if (session !== null && session.projectId !== project.id && !this.agent.getState().running) this.agent.openSession(null);
-    this.update({ project, sessions: project.id ? await callHost("listSessions", project.id) : [] });
+    if (switched && session !== null && session.projectId !== project.id && !this.agent.getState().running) this.agent.openSession(null);
+    this.update({ project, sessions: await callHost("listSessions") });
+  }
+
+  isReadOnly(): boolean {
+    const session = this.agent.getState().session;
+    return session !== null && session.projectId !== this.state.project.id;
+  }
+
+  async setProjectCollapsed(projectId: string, collapsed: boolean): Promise<void> {
+    const others = this.state.settings.collapsedProjects.filter((entry) => entry !== projectId);
+    await this.updateSettings({ collapsedProjects: collapsed ? [...others, projectId] : others });
   }
 
   async refreshTheme(): Promise<void> {
@@ -234,6 +247,7 @@ export class Controller {
 
   async send(text: string, attachments: Attachment[], now: boolean, mentions: Mention[] = []): Promise<void> {
     if (!this.agent.getState().running) await this.refreshProject();
+    if (this.isReadOnly()) return;
     if (now) await this.agent.sendNow(text, attachments, mentions);
     else await this.agent.send(text, attachments, mentions);
   }
@@ -264,10 +278,8 @@ export class Controller {
     void this.refreshContext();
   }
 
-  async openSession(id: string): Promise<void> {
-    const projectId = this.state.project.id;
-    if (!projectId) return;
-    const session = await callHost("loadSession", { projectId, id });
+  async openSession(summary: SessionSummary): Promise<void> {
+    const session = await callHost("loadSession", { projectId: summary.projectId, id: summary.id });
     if (session) this.agent.openSession(session);
     this.update({ drawerOpen: false, view: "chat" });
     void this.refreshContext();
@@ -292,6 +304,7 @@ export class Controller {
     if (patch.model !== undefined || patch.globalInstructions !== undefined || patch.memoryEnabled !== undefined || patch.sessionReference !== undefined || patch.webAccess !== undefined || patch.rendering !== undefined || patch.scriptExecution !== undefined) void this.refreshContext();
     if (patch.theme !== undefined) void this.refreshTheme();
     if (patch.connectors !== undefined) void this.refreshConnectors();
+    if (patch.disabledSkills !== undefined) void this.refreshContext();
     await callHost("saveSettings", settings);
   }
 
@@ -308,6 +321,39 @@ export class Controller {
     this.connectorTools = sync.tools;
     this.update({ connectors: sync.statuses });
     void this.refreshContext();
+  }
+
+  async refreshSkills(): Promise<void> {
+    try {
+      this.update({ skills: await callHost("listSkills") });
+      void this.refreshContext();
+    } catch (error) {
+      this.update({ error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  previewSkill(): Promise<SkillPreview | null> {
+    return callHost("previewSkillArchive");
+  }
+
+  async installSkill(): Promise<void> {
+    await callHost("installSkill");
+    await this.refreshSkills();
+  }
+
+  discardSkill(): Promise<void> {
+    return callHost("discardSkill");
+  }
+
+  async deleteSkill(name: string): Promise<void> {
+    await callHost("deleteSkill", name);
+    await this.updateSettings({ disabledSkills: this.state.settings.disabledSkills.filter((entry) => entry !== name) });
+    await this.refreshSkills();
+  }
+
+  async setSkillEnabled(name: string, enabled: boolean): Promise<void> {
+    const others = this.state.settings.disabledSkills.filter((entry) => entry !== name);
+    await this.updateSettings({ disabledSkills: enabled ? others : [...others, name] });
   }
 
   async addConnector(name: string, url: string, token: string): Promise<void> {

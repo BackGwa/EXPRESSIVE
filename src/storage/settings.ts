@@ -7,8 +7,7 @@ const SETTINGS_FILE = "settings.json";
 const API_KEY_ITEM = "anthropic-api-key";
 
 export async function loadSettings(): Promise<Settings> {
-  const stored = await readJson<Partial<Settings>>([], SETTINGS_FILE);
-  return { ...DEFAULT_SETTINGS, ...stored };
+  return (await readJson<Settings>([], SETTINGS_FILE)) ?? DEFAULT_SETTINGS;
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {

@@ -35,6 +35,8 @@ export interface Settings {
   globalInstructions: string;
   activityDisplay: ActivityDisplay;
   connectors: ConnectorConfig[];
+  disabledSkills: string[];
+  collapsedProjects: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -54,6 +56,8 @@ export const DEFAULT_SETTINGS: Settings = {
   globalInstructions: "",
   activityDisplay: "compact",
   connectors: [],
+  disabledSkills: [],
+  collapsedProjects: [],
 };
 
 export const COMPACTION_RATIOS = [0.5, 0.7, 0.9] as const;

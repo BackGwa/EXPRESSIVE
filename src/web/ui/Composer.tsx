@@ -41,6 +41,7 @@ export function Composer() {
   const controller = useController();
   const app = useAppState();
   const agent = useAgentState();
+  const readOnly = !!agent.session && agent.session.projectId !== app.project.id;
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [mentions, setMentions] = useState<Mention[]>([]);
@@ -227,7 +228,7 @@ export function Composer() {
       )}
       {suggestion && rows.length > 0 && <Picker rows={rows} active={Math.min(active, rows.length - 1)} onPick={pick} onHover={setActive} />}
       <div
-        className="composer"
+        className={`composer${readOnly ? " is-disabled" : ""}`}
         onMouseDown={(event) => {
           if ((event.target as HTMLElement).closest('[role="button"], textarea, input')) return;
           event.preventDefault();

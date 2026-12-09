@@ -8,7 +8,8 @@ import { translator } from "../i18n";
 import type { HostMethod, HostParams, HostResult, ProjectInfo } from "../shared/protocol";
 import { ensureProjectId, readProjectId } from "../storage/project-meta";
 import { deleteMemory, listMemoryFiles, readMemoryFile, writeMemoryFile } from "../storage/memory";
-import { deleteSession, listSessions, loadSession, saveSession } from "../storage/sessions";
+import { deleteSession, listAllSessions, loadSession, saveSession } from "../storage/sessions";
+import { deleteSkill, discardPendingSkill, installPendingSkill, listSkills, previewSkillArchive } from "../storage/skills";
 import { loadApiKey, loadSettings, removeApiKey, removeConnectorToken, saveApiKey, saveConnectorToken, saveSettings } from "../storage/settings";
 import { toErrorPayload } from "../tools/errors";
 import { findTool, TOOLS } from "../tools/registry";
@@ -51,7 +52,7 @@ async function writable(folder: () => Promise<storage.Folder>): Promise<string |
 }
 
 function readProject(): ProjectInfo {
-  return { id: readProjectId(), name: projectName() };
+  return { id: readProjectId(), name: projectName(), saved: !!ae.app.project.file };
 }
 
 function errorOutcome(error: unknown): ToolOutcome {
@@ -107,9 +108,9 @@ export const handlers: Handlers = {
   removeApiKey: () => removeApiKey(),
   readProject: () => readProject(),
   ensureProjectId: () => ensureProjectId(),
-  listSessions: (projectId) => listSessions(projectId),
+  listSessions: () => listAllSessions(),
   loadSession: ({ projectId, id }) => loadSession(projectId, id),
-  saveSession: (session) => saveSession(session),
+  saveSession: (session) => saveSession(session, session.projectId === readProjectId() && ae.app.project.file ? projectName() : null),
   deleteSession: ({ projectId, id }) => deleteSession(projectId, id),
   pickFiles: async () => {
     const picked = await uxp.storage.localFileSystem.getFileForOpening({ allowMultiple: true });
@@ -128,6 +129,11 @@ export const handlers: Handlers = {
     await deleteMemory(path);
   },
   syncConnectors: (connectors) => syncConnectors(connectors),
+  listSkills: () => listSkills(),
+  previewSkillArchive: () => previewSkillArchive(),
+  installSkill: () => installPendingSkill(),
+  discardSkill: () => discardPendingSkill(),
+  deleteSkill: (name) => deleteSkill(name),
   saveConnectorToken: ({ id, token }) => (token ? saveConnectorToken(id, token) : removeConnectorToken(id)),
   openUrl: async (url) => {
     if (!url.startsWith("https://")) throw new Error(`Only https addresses can be opened: ${url}`);

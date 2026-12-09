@@ -4,6 +4,7 @@ import { Dialog } from "./Dialog";
 import { Icon } from "./icons";
 import { InfoDialogs } from "./InfoDialogs";
 import { KeyDialog } from "./KeyDialog";
+import { OverlayScrollbar } from "./OverlayScrollbar";
 import { Settings } from "./Settings";
 import { useAgentState, useAppState, useController, useT } from "./store";
 import { Transcript } from "./Transcript";
@@ -22,6 +23,7 @@ export function App() {
   const dialogs = (
     <>
       <KeyDialog open={app.dialog === "key"} onClose={() => controller.setDialog(null)} />
+      <OverlayScrollbar />
       <InfoDialogs dialog={app.dialog} onClose={() => controller.setDialog(null)} />
     </>
   );
@@ -44,7 +46,7 @@ export function App() {
         <span className="header-title ellipsis">{agent.session?.title ?? t("ui.untitledChat")}</span>
       </div>
       {app.error && <div className="notice notice-error banner"><Icon name="alert" size={14} tone="danger" /><span>{app.error}</span></div>}
-      <div className="main">{transcript.length > 0 && <Transcript items={transcript} running={agent.running} compact={app.settings.activityDisplay === "compact"} />}</div>
+      <div className="main">{transcript.length > 0 && <Transcript items={transcript} running={agent.running} compact={app.settings.activityDisplay === "compact"} readOnly={!!agent.session && agent.session.projectId !== app.project.id} />}</div>
       <Composer />
       {drawer.mounted && <Drawer visible={drawer.visible} />}
       <Dialog open={app.view === "settings"} size="large" title={t("ui.settings")} onClose={() => controller.setView("chat")}>

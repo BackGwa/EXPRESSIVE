@@ -4,17 +4,22 @@ import MEMORY_PROMPT from "../prompts/memory.md";
 import RENDER_PROMPT from "../prompts/render.md";
 import SCRIPT_PROMPT from "../prompts/script.md";
 import SESSIONS_PROMPT from "../prompts/sessions.md";
+import SKILLS_PROMPT from "../prompts/skills.md";
 import WEB_PROMPT from "../prompts/web.md";
 import SYSTEM_PROMPT from "../prompts/system.md";
 import { provider } from "../providers";
 import { ProviderError, type Effort, type ModelOption, type ToolCall, type ToolResultInput, type ToolSpec, type TurnEvent, type UserInput } from "../providers/provider";
-import type { CapturedContext, EnvironmentValues, HostTool, SessionRecord } from "../shared/protocol";
+import type { CapturedContext, EnvironmentValues, HostTool, SessionRecord, SkillInfo } from "../shared/protocol";
 import { compactionTrigger, effectiveEffort, type PermissionMode } from "../shared/settings";
 import { readQuestions, type Answer } from "../tools/ask-user";
 import type { ToolFeature, ToolOutcome, ToolStage } from "../tools/types";
 import { randomId } from "../util/id";
 import { changedKeys, renderEnvironment } from "./environment";
 import type { AppliedState, Attachment, Mention, ToolItem, ToolStatus, TranscriptItem, UserAnchor } from "./transcript";
+
+function hasScripts(skill: SkillInfo): boolean {
+  return skill.files.some((file) => file.kind === "script");
+}
 
 const WEB_TOOLS: ToolSpec = { name: "web", description: "", inputSchema: { type: "object" }, native: "web" };
 
@@ -24,6 +29,7 @@ export interface AgentEnvironment {
   model(id: string): ModelOption | null;
   instructions(): string | null;
   tools(): HostTool[];
+  skills(): SkillInfo[];
   projectId(): Promise<string>;
   captureContext(): Promise<CapturedContext | null>;
   captureEnvironment(): Promise<EnvironmentValues>;
@@ -161,15 +167,39 @@ export class Agent {
   private systemPrompt(): string {
     const { memoryEnabled, sessionReference, webAccess, rendering, scriptExecution } = this.env.preferences();
     const connectors = this.env.tools().some((tool) => tool.connector);
-    return [SYSTEM_PROMPT, sessionReference && SESSIONS_PROMPT, webAccess && WEB_PROMPT, rendering && RENDER_PROMPT, scriptExecution && SCRIPT_PROMPT, connectors && CONNECTORS_PROMPT, memoryEnabled && MEMORY_PROMPT]
+    return [SYSTEM_PROMPT, sessionReference && SESSIONS_PROMPT, this.skillsPrompt(), webAccess && WEB_PROMPT, rendering && RENDER_PROMPT, scriptExecution && SCRIPT_PROMPT, connectors && CONNECTORS_PROMPT, memoryEnabled && MEMORY_PROMPT]
       .filter((part): part is string => typeof part === "string")
       .map((part) => part.trim())
       .join("\n\n");
   }
 
+  private skillsPrompt(): string | false {
+    const skills = this.env.skills();
+    if (skills.length === 0) return false;
+    const runnable = this.env.preferences().scriptExecution;
+    const scripts = runnable
+      ? "Some skills include .js scripts in their scripts folder. Run them with run_skill_script, which executes them inside After Effects as one undo step; scripts in other languages, such as Python or shell scripts, cannot run here, so follow the instructions around them instead."
+      : "Script execution is turned off, so scripts inside skills cannot run in this conversation; use the skills as instructions only.";
+    const list = skills
+      .map((skill) => {
+        const names = skill.files.filter((file) => file.kind === "script").map((file) => file.path.slice("scripts/".length));
+        return `<skill name="${skill.name}"${names.length > 0 ? ` scripts="${names.join(", ")}"` : ""}>${skill.description}</skill>`;
+      })
+      .join("\n");
+    return SKILLS_PROMPT.replace("{scripts}", scripts).replace("{list}", list);
+  }
+
   private toolSpecs(): ToolSpec[] {
     const { memoryEnabled, sessionReference, webAccess, rendering, scriptExecution } = this.env.preferences();
-    const features: Record<ToolFeature, boolean> = { sessions: sessionReference, web: webAccess, render: rendering, script: scriptExecution };
+    const skills = this.env.skills();
+    const features: Record<ToolFeature, boolean> = {
+      sessions: sessionReference,
+      skills: skills.length > 0,
+      skillScripts: scriptExecution && skills.some(hasScripts),
+      web: webAccess,
+      render: rendering,
+      script: scriptExecution,
+    };
     const specs: ToolSpec[] = this.env
       .tools()
       .filter((tool) => (memoryEnabled || tool.native !== "memory") && (!tool.feature || features[tool.feature]))

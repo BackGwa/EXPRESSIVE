@@ -4,7 +4,8 @@ import readDescription from "../../prompts/tools/read_session.md";
 import searchDescription from "../../prompts/tools/search_sessions.md";
 import type { SessionRecord } from "../../shared/protocol";
 import { readProjectId } from "../../storage/project-meta";
-import { activeSessionId, listSessions, loadSession } from "../../storage/sessions";
+import { activeSessionId, listAllSessions, loadSession } from "../../storage/sessions";
+import type { SessionSummary } from "../../shared/protocol";
 import { ToolError } from "../errors";
 import { optNum, optStr, str } from "../input";
 import type { ToolDefinition } from "../types";
@@ -35,16 +36,15 @@ function messagesOf(transcript: TranscriptItem[]): SessionMessage[] {
   return messages;
 }
 
-function currentProjectId(): string {
-  const projectId = readProjectId();
-  if (!projectId) throw new ToolError("no_sessions", "This project has no saved conversations yet.");
-  return projectId;
+async function requireSession(id: string): Promise<{ summary: SessionSummary; session: SessionRecord }> {
+  const summary = (await listAllSessions()).find((entry) => entry.id === id);
+  const session = summary ? await loadSession(summary.projectId, id) : null;
+  if (!summary || !session) throw new ToolError("session_not_found", `There is no conversation ${id}.`, "Call list_sessions to see the saved conversations.");
+  return { summary, session };
 }
 
-async function requireSession(projectId: string, id: string): Promise<SessionRecord> {
-  const session = await loadSession(projectId, id);
-  if (!session) throw new ToolError("session_not_found", `There is no conversation ${id} in this project.`, "Call list_sessions to see the conversations of this project.");
-  return session;
+function projectOf(summary: SessionSummary, currentProject: string | null) {
+  return { project: summary.projectName ?? "Untitled project", ...(summary.projectId === currentProject ? { current_project: true } : {}) };
 }
 
 function excerpt(text: string, at: number, length: number): string {
@@ -64,15 +64,15 @@ export const listSessionsTool: ToolDefinition = {
   },
   execute() {
     return runRead(async () => {
-      const projectId = readProjectId();
-      if (!projectId) return { sessions: [] };
+      const currentProject = readProjectId();
       const sessions = [];
-      for (const summary of await listSessions(projectId)) {
-        const session = await loadSession(projectId, summary.id);
+      for (const summary of await listAllSessions()) {
+        const session = await loadSession(summary.projectId, summary.id);
         if (!session) continue;
         sessions.push({
           session_id: session.id,
           title: session.title,
+          ...projectOf(summary, currentProject),
           created_at: new Date(session.createdAt).toISOString(),
           updated_at: new Date(session.updatedAt).toISOString(),
           total_messages: messagesOf(session.transcript).length,
@@ -104,14 +104,14 @@ export const searchSessions: ToolDefinition = {
     return runRead(async () => {
       const query = str(input, "query").trim();
       if (!query) throw new ToolError("empty_query", "The query is empty.");
-      const projectId = currentProjectId();
+      const currentProject = readProjectId();
       const only = optStr(input, "session_id");
-      const ids = only ? [only] : (await listSessions(projectId)).map((summary) => summary.id);
+      const summaries = only ? [(await requireSession(only)).summary] : await listAllSessions();
       const needle = query.toLowerCase();
       const matches = [];
       let truncated = false;
-      for (const id of ids) {
-        const session = only ? await requireSession(projectId, id) : await loadSession(projectId, id);
+      for (const summary of summaries) {
+        const session = await loadSession(summary.projectId, summary.id);
         if (!session) continue;
         const messages = messagesOf(session.transcript);
         for (const [index, message] of messages.entries()) {
@@ -124,6 +124,7 @@ export const searchSessions: ToolDefinition = {
           matches.push({
             session_id: session.id,
             title: session.title,
+            ...projectOf(summary, currentProject),
             index: index + 1,
             total_messages: messages.length,
             role: message.role,
@@ -156,7 +157,7 @@ export const readSession: ToolDefinition = {
   },
   execute(input) {
     return runRead(async () => {
-      const session = await requireSession(currentProjectId(), str(input, "session_id"));
+      const { summary, session } = await requireSession(str(input, "session_id"));
       const messages = messagesOf(session.transcript);
       const total = messages.length;
       const requestedFrom = optNum(input, "from");
@@ -167,6 +168,7 @@ export const readSession: ToolDefinition = {
       return {
         session_id: session.id,
         title: session.title,
+        ...projectOf(summary, readProjectId()),
         total_messages: total,
         from: total === 0 ? 0 : from,
         to,

@@ -1,0 +1,1 @@
+Reads a file from one of the skills the user installed. Without path it returns the skill's SKILL.md, which holds the skill's instructions; give path, relative to the skill folder, to read another file the instructions refer to, such as a reference document. Only text files can be read.

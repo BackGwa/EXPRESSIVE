@@ -24,6 +24,21 @@ export interface ConnectorStatus {
   tools: ConnectorToolInfo[];
 }
 
+export interface SkillFile {
+  path: string;
+  kind: "doc" | "script";
+}
+
+export interface SkillInfo {
+  name: string;
+  description: string;
+  files: SkillFile[];
+}
+
+export interface SkillPreview extends SkillInfo {
+  exists: boolean;
+}
+
 export interface ConnectorSync {
   statuses: ConnectorStatus[];
   tools: HostTool[];
@@ -46,12 +61,15 @@ export interface CapturedContext {
 export interface ProjectInfo {
   id: string | null;
   name: string;
+  saved: boolean;
 }
 
 export interface SessionSummary {
   id: string;
   title: string;
   updatedAt: number;
+  projectId: string;
+  projectName: string | null;
 }
 
 export type EnvironmentValues = Record<string, string>;
@@ -112,7 +130,7 @@ export interface HostApi {
   removeApiKey(): void;
   readProject(): ProjectInfo;
   ensureProjectId(): string;
-  listSessions(projectId: string): SessionSummary[];
+  listSessions(): SessionSummary[];
   loadSession(params: { projectId: string; id: string }): SessionRecord | null;
   saveSession(session: SessionRecord): void;
   deleteSession(params: { projectId: string; id: string }): void;
@@ -124,6 +142,11 @@ export interface HostApi {
   openUrl(url: string): void;
   syncConnectors(connectors: ConnectorConfig[]): ConnectorSync;
   saveConnectorToken(params: { id: string; token: string | null }): void;
+  listSkills(): SkillInfo[];
+  previewSkillArchive(): SkillPreview | null;
+  installSkill(): void;
+  discardSkill(): void;
+  deleteSkill(name: string): void;
 }
 
 export type HostMethod = keyof HostApi;

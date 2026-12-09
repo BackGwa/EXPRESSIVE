@@ -276,7 +276,7 @@ function textsOf(blocks: Block[]): string[] {
   return blocks.flatMap((block) => (block.kind === "single" && block.item.kind === "text" && block.item.text.trim() ? [block.item.text] : []));
 }
 
-export function Transcript({ items, running, compact }: { items: TranscriptItem[]; running: boolean; compact: boolean }) {
+export function Transcript({ items, running, compact, readOnly }: { items: TranscriptItem[]; running: boolean; compact: boolean; readOnly: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [editing, setEditing] = useState<string | null>(null);
@@ -321,7 +321,7 @@ export function Transcript({ items, running, compact }: { items: TranscriptItem[
               <UserMessage
                 item={segment.item}
                 editing={editing === segment.item.id}
-                canEdit={!running && !!segment.item.anchor}
+                canEdit={!running && !readOnly && !!segment.item.anchor}
                 onEdit={() => setEditing(segment.item.id)}
                 onCancel={() => setEditing(null)}
               />
@@ -331,7 +331,7 @@ export function Transcript({ items, running, compact }: { items: TranscriptItem[
         const isLast = index === segments.length - 1;
         const texts = textsOf(segment.blocks);
         const previous = segments[index - 1];
-        const canRegenerate = isLast && !running && previous?.kind === "user" && previous === lastUser;
+        const canRegenerate = isLast && !running && !readOnly && previous?.kind === "user" && previous === lastUser;
         return (
           <div key={`response-${index}`} className={`turn response${isLast ? " is-last" : ""}${faded ? " is-faded" : ""}`}>
             {segment.blocks.map((block, blockIndex) => renderBlock(block, running && isLast && blockIndex === segment.blocks.length - 1))}

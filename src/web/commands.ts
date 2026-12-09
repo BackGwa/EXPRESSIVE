@@ -101,7 +101,8 @@ const resume: Command = {
   prepare: ({ controller }) => controller.refreshProject(),
   options: ({ controller, language }) => {
     const current = controller.agent.getState().session?.id;
-    return controller.getState().sessions.map((session) => ({
+    const projectId = controller.getState().project.id;
+    return controller.getState().sessions.filter((session) => session.projectId === projectId).map((session) => ({
       value: session.id,
       label: session.title,
       detail: new Date(session.updatedAt).toLocaleDateString(language, { month: "short", day: "numeric" }),
@@ -109,7 +110,8 @@ const resume: Command = {
     }));
   },
   run: ({ controller }, value) => {
-    if (value) void controller.openSession(value);
+    const summary = controller.getState().sessions.find((session) => session.id === value);
+    if (summary) void controller.openSession(summary);
   },
 };
 
