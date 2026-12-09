@@ -1,0 +1,35 @@
+import { Composer } from "./Composer";
+import { Drawer } from "./Drawer";
+import { Icon } from "./icons";
+import { Settings } from "./Settings";
+import { useAgentState, useAppState, useController, useT } from "./store";
+import { Transcript } from "./Transcript";
+import { Pressable } from "./Pressable";
+import { usePresence } from "./presence";
+
+export function App() {
+  const t = useT();
+  const controller = useController();
+  const app = useAppState();
+  const agent = useAgentState();
+  const drawer = usePresence(app.drawerOpen);
+
+  if (!app.ready) return <div className="app" />;
+  if (app.view === "settings") return <div className={`app lang-${app.language}`}><Settings /></div>;
+
+  const transcript = agent.session?.transcript ?? [];
+  return (
+    <div className={`app lang-${app.language}`}>
+      <div className="header">
+        <Pressable className="icon-button" label={t("ui.sessions")} onPress={() => void controller.setDrawer(true)}>
+          <Icon name="sidebarOpen" />
+        </Pressable>
+        <span className="header-title ellipsis">{agent.session?.title ?? t("ui.untitledChat")}</span>
+      </div>
+      {app.error && <div className="notice notice-error banner"><Icon name="alert" size={14} tone="danger" /><span>{app.error}</span></div>}
+      <div className="main">{transcript.length > 0 && <Transcript items={transcript} running={agent.running} compact={app.settings.activityDisplay === "compact"} />}</div>
+      <Composer />
+      {drawer.mounted && <Drawer visible={drawer.visible} />}
+    </div>
+  );
+}

@@ -1,0 +1,228 @@
+import { Agent } from "../agent/agent";
+import type { Attachment, Mention } from "../agent/transcript";
+import { resolveLanguage, translator, type Language, type Translate } from "../i18n";
+import { provider } from "../providers";
+import type { ModelOption } from "../providers/provider";
+import type { HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary } from "../shared/protocol";
+import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
+import { callHost, onHostEvent } from "./host";
+import { runStage } from "./stages";
+
+export type View = "chat" | "settings";
+
+export interface AppState {
+  ready: boolean;
+  models: ModelOption[];
+  settings: Settings;
+  hasApiKey: boolean;
+  apiKeyTail: string | null;
+  language: Language;
+  project: ProjectInfo;
+  sessions: SessionSummary[];
+  view: View;
+  drawerOpen: boolean;
+  error: string | null;
+}
+
+const THEME_VARIABLES: Record<keyof HostTheme, string> = {
+  background: "--host-bg",
+  text: "--host-text",
+  textSecondary: "--host-text-secondary",
+  border: "--host-border",
+  accent: "--host-accent",
+  accentHover: "--host-accent-hover",
+};
+
+function applyTheme(theme: HostTheme): void {
+  if (!theme.background || !theme.text || theme.background === theme.text) return;
+  const root = document.documentElement;
+  for (const [key, variable] of Object.entries(THEME_VARIABLES) as Array<[keyof HostTheme, string]>) {
+    if (theme[key]) root.style.setProperty(variable, theme[key]);
+  }
+}
+
+function renderInstructions(text: string): string | null {
+  return text.trim() ? `<instructions>\n${text.trim()}\n</instructions>` : null;
+}
+
+export class Controller {
+  readonly agent: Agent;
+  private apiKey: string | null = null;
+  private tools: HostTool[] = [];
+  private locale = "en";
+  private state: AppState = {
+    ready: false,
+    models: [],
+    settings: DEFAULT_SETTINGS,
+    hasApiKey: false,
+    apiKeyTail: null,
+    language: "en",
+    project: { id: null, name: "" },
+    sessions: [],
+    view: "chat",
+    drawerOpen: false,
+    error: null,
+  };
+  private readonly listeners = new Set<() => void>();
+
+  constructor() {
+    this.agent = new Agent({
+      apiKey: () => this.apiKey,
+      preferences: () => this.state.settings,
+      model: (id) => this.state.models.find((option) => option.id === id) ?? null,
+      instructions: () => renderInstructions(this.state.settings.globalInstructions),
+      tools: () => this.tools,
+      projectId: async () => {
+        const id = await callHost("ensureProjectId");
+        this.update({ project: { ...this.state.project, id } });
+        return id;
+      },
+      captureContext: () => callHost("captureContext"),
+      captureEnvironment: () => callHost("captureEnvironment"),
+      describeTool: (name, input) => callHost("describeTool", { name, input, language: this.state.language }),
+      runTool: (name, input) => callHost("runTool", { name, input }),
+      runStage,
+      saveSession: (session) => callHost("saveSession", session),
+    });
+    onHostEvent((event) => {
+      if (event.name !== "panel_shown") return;
+      void this.refreshProject();
+      void callHost("theme").then(applyTheme);
+    });
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getState = (): AppState => this.state;
+
+  translate(): Translate {
+    return translator(this.state.language);
+  }
+
+  async init(): Promise<void> {
+    try {
+      const hello = await callHost("hello");
+      applyTheme(hello.theme);
+      this.tools = hello.tools;
+      this.locale = hello.locale;
+      const settings = await callHost("loadSettings");
+      this.apiKey = await callHost("loadApiKey");
+      this.update({ settings, hasApiKey: !!this.apiKey, apiKeyTail: this.apiKey?.slice(-4) ?? null, language: resolveLanguage(settings.language, this.locale), ready: true });
+      await this.refreshProject();
+      await this.loadModels();
+    } catch (error) {
+      this.update({ ready: true, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  async loadModels(): Promise<void> {
+    if (!this.apiKey) {
+      this.update({ models: [] });
+      return;
+    }
+    try {
+      const models = await provider.listModels(this.apiKey);
+      this.update({ models, error: null });
+      const current = models.find((option) => option.id === this.state.settings.model);
+      if (!current && models[0]) await this.updateSettings({ model: models[0].id });
+    } catch (error) {
+      this.update({ models: [], error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  async deleteSession(id: string): Promise<void> {
+    const projectId = this.state.project.id;
+    if (!projectId) return;
+    if (this.agent.getState().session?.id === id) {
+      if (this.agent.getState().running) return;
+      this.agent.openSession(null);
+    }
+    await callHost("deleteSession", { projectId, id });
+    this.update({ sessions: await callHost("listSessions", projectId) });
+  }
+
+  async refreshProject(): Promise<void> {
+    const project = await callHost("readProject");
+    const session = this.agent.getState().session;
+    if (session !== null && session.projectId !== project.id && !this.agent.getState().running) this.agent.openSession(null);
+    this.update({ project, sessions: project.id ? await callHost("listSessions", project.id) : [] });
+  }
+
+  listMentionables(query: string): Promise<MentionItem[]> {
+    return callHost("listMentionables", query);
+  }
+
+  async send(text: string, attachments: Attachment[], now: boolean, mentions: Mention[] = []): Promise<void> {
+    if (!this.agent.getState().running) await this.refreshProject();
+    if (now) await this.agent.sendNow(text, attachments, mentions);
+    else await this.agent.send(text, attachments, mentions);
+  }
+
+  listMemory(): Promise<MemoryFile[]> {
+    return callHost("listMemory");
+  }
+
+  readMemory(path: string): Promise<string> {
+    return callHost("readMemory", path);
+  }
+
+  saveMemory(path: string, text: string): Promise<void> {
+    return callHost("saveMemory", { path, text });
+  }
+
+  deleteMemory(path: string): Promise<void> {
+    return callHost("deleteMemory", path);
+  }
+
+  pickFiles(): Promise<Attachment[]> {
+    return callHost("pickFiles");
+  }
+
+  newChat(): void {
+    this.agent.openSession(null);
+    this.update({ drawerOpen: false, view: "chat" });
+  }
+
+  async openSession(id: string): Promise<void> {
+    const projectId = this.state.project.id;
+    if (!projectId) return;
+    const session = await callHost("loadSession", { projectId, id });
+    if (session) this.agent.openSession(session);
+    this.update({ drawerOpen: false, view: "chat" });
+  }
+
+  async setDrawer(open: boolean): Promise<void> {
+    this.update({ drawerOpen: open });
+    if (open) await this.refreshProject();
+  }
+
+  setView(view: View): void {
+    this.update({ view, drawerOpen: false });
+  }
+
+  async updateSettings(patch: Partial<Settings>): Promise<void> {
+    const settings = { ...this.state.settings, ...patch };
+    if (patch.model && settings.effort !== "default") {
+      const model = this.state.models.find((option) => option.id === patch.model);
+      if (model && !model.efforts.includes(settings.effort)) settings.effort = "default";
+    }
+    this.update({ settings, language: resolveLanguage(settings.language, this.locale) });
+    await callHost("saveSettings", settings);
+  }
+
+  async setApiKey(key: string | null): Promise<void> {
+    if (key) await callHost("saveApiKey", key);
+    else await callHost("removeApiKey");
+    this.apiKey = key;
+    this.update({ hasApiKey: !!key, apiKeyTail: key?.slice(-4) ?? null });
+    await this.loadModels();
+  }
+
+  private update(patch: Partial<AppState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+}
