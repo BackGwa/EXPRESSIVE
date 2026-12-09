@@ -101,7 +101,7 @@ function describeSelectedProperty(node: PropertyBase): SelectedProperty {
   };
   if (isProperty(node)) {
     selected.selected_key_times = node.selectedKeys.map((key) => round(node.keyTime(key)));
-    selected.has_expression = node.canSetExpression && node.expressionEnabled && node.expression !== "";
+    selected.has_expression = node.canSetExpression && node.expression !== "";
   }
   return selected;
 }

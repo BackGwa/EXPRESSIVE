@@ -1,4 +1,4 @@
-import { checkTime, renderMediaFrame, resolveMedia, type MediaSource } from "../../ae/media";
+import { checkTime, defaultTime, renderMediaFrame, resolveMedia, type MediaSource } from "../../ae/media";
 import { inUndoGroup } from "../../ae/undo";
 import description from "../../prompts/tools/compare_frames.md";
 import { itemLabel } from "../describe";
@@ -8,7 +8,7 @@ import { jsonError, jsonResult, type JsonSchema, type ToolDefinition } from "../
 
 const frameSchema: JsonSchema = {
   type: "object",
-  description: "{\"item_id\": composition or footage, \"time\": seconds} or {\"path\": image or video file, \"time\": seconds}.",
+  description: "{\"item_id\": composition or footage, \"time\": seconds} or {\"path\": image or video file, \"time\": seconds}. time defaults to the current time of a composition and to 0 for footage.",
   properties: { item_id: { type: "integer" }, path: { type: "string" }, time: { type: "number" } },
 };
 
@@ -21,7 +21,7 @@ function sourceLabel(value: unknown): string {
 async function render(source: Input) {
   const media: MediaSource = has(source, "item_id") ? { item_id: num(source, "item_id") } : { path: str(source, "path") };
   const { item } = resolveMedia(media);
-  const time = optNum(source, "time") ?? 0;
+  const time = optNum(source, "time") ?? defaultTime(item);
   checkTime(item, time);
   const image = await renderMediaFrame(item, time, null, false);
   return { item, time, image };

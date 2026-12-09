@@ -1,8 +1,8 @@
 import type { TextDocument } from "aftereffects";
-import { ae, enumValue, findComp, findFolder, findFootage, findLayer } from "../../ae/host";
+import { ae, enumName, enumValue, findComp, findFolder, findFootage, findLayer } from "../../ae/host";
 import { resolveProperty } from "../../ae/paths";
 import { round } from "../../ae/time";
-import { CHARACTER_RANGE_FIELDS, toJson } from "../../ae/values";
+import { applyCharacterStyle, toJson } from "../../ae/values";
 import presetDescription from "../../prompts/tools/apply_preset.md";
 import duplicateDescription from "../../prompts/tools/duplicate_comp.md";
 import footageDescription from "../../prompts/tools/edit_footage.md";
@@ -128,16 +128,31 @@ export const editFootage: ToolDefinition = {
   },
 };
 
-const PARAGRAPH_FIELDS: Array<[json: string, dom: keyof TextDocument, kind: "number" | "boolean"]> = [
-  ["space_before", "spaceBefore", "number"],
-  ["space_after", "spaceAfter", "number"],
-  ["first_line_indent", "firstLineIndent", "number"],
-  ["start_indent", "startIndent", "number"],
-  ["end_indent", "endIndent", "number"],
-  ["auto_leading", "autoLeading", "boolean"],
-  ["every_line_composer", "everyLineComposer", "boolean"],
-  ["hanging_roman", "hangingRoman", "boolean"],
+const PARAGRAPH_NUMBERS: Array<[json: string, dom: "spaceBefore" | "spaceAfter" | "firstLineIndent" | "startIndent" | "endIndent"]> = [
+  ["space_before", "spaceBefore"],
+  ["space_after", "spaceAfter"],
+  ["first_line_indent", "firstLineIndent"],
+  ["start_indent", "startIndent"],
+  ["end_indent", "endIndent"],
 ];
+
+const PARAGRAPH_FLAGS: Array<[json: string, dom: "autoLeading" | "everyLineComposer" | "hangingRoman"]> = [
+  ["auto_leading", "autoLeading"],
+  ["every_line_composer", "everyLineComposer"],
+  ["hanging_roman", "hangingRoman"],
+];
+
+function paragraphSettings(doc: TextDocument): Input {
+  const settings: Input = {
+    justification: enumName(ae.ParagraphJustification, doc.justification),
+    leading_type: enumName(ae.LeadingType, doc.leadingType),
+    direction: enumName(ae.ParagraphDirection, doc.direction),
+  };
+  for (const [key, field] of PARAGRAPH_NUMBERS) settings[key] = round(doc[field]);
+  for (const [key, field] of PARAGRAPH_FLAGS) settings[key] = doc[field];
+  if (doc.boxText) settings.box_size = doc.boxTextSize;
+  return settings;
+}
 
 export const editParagraphs: ToolDefinition = {
   name: "edit_paragraphs",
@@ -179,14 +194,16 @@ export const editParagraphs: ToolDefinition = {
       const layer = findLayer(num(input, "layer_id"));
       const prop = resolveProperty({ layer_id: layer.id }, ["ADBE Text Properties", "ADBE Text Document"]);
       const time = optNum(input, "time");
+      if (time === undefined && prop.numKeys > 0) throw new ToolError("has_keyframes", `The text of "${layer.name}" is animated, so a change needs a time.`, "Pass time to set or create a keyframe.");
       const doc = (time === undefined ? prop.value : prop.valueAtTime(time, true)) as TextDocument;
-      const writable = doc as unknown as Record<string, unknown>;
       if (has(input, "justification")) doc.justification = enumValue(ae.ParagraphJustification, str(input, "justification"), "paragraph justification");
       if (has(input, "leading_type")) doc.leadingType = enumValue(ae.LeadingType, str(input, "leading_type"), "leading type");
       if (has(input, "direction")) doc.direction = enumValue(ae.ParagraphDirection, str(input, "direction"), "paragraph direction");
-      for (const [key, field, kind] of PARAGRAPH_FIELDS) {
-        if (!has(input, key)) continue;
-        writable[field] = kind === "number" ? num(input, key) : Boolean(input[key]);
+      for (const [key, field] of PARAGRAPH_NUMBERS) {
+        if (has(input, key)) doc[field] = num(input, key);
+      }
+      for (const [key, field] of PARAGRAPH_FLAGS) {
+        if (has(input, key)) doc[field] = Boolean(input[key]);
       }
       if (has(input, "box_size")) {
         if (!doc.boxText) throw new ToolError("not_box_text", `"${layer.name}" is point text, which has no box size.`);
@@ -196,15 +213,13 @@ export const editParagraphs: ToolDefinition = {
         for (const entry of list(input, "paragraphs") as Input[]) {
           const index = num(entry, "index");
           if (index < 0 || index >= doc.paragraphCount) throw new ToolError("paragraph_not_found", `The text has ${doc.paragraphCount} paragraphs; index ${index} does not exist.`);
-          const characters = doc.paragraphRange(index).characterRange() as unknown as Record<string, unknown>;
-          for (const [key, field] of CHARACTER_RANGE_FIELDS) {
-            if (key in entry) characters[field] = entry[key];
-          }
+          applyCharacterStyle(doc.paragraphRange(index).characterRange(), entry);
         }
       }
-      if (time === undefined && prop.numKeys === 0) prop.setValue(doc);
-      else prop.setValueAtTime(time ?? 0, doc);
-      return { layer_id: layer.id, paragraph_count: doc.paragraphCount, text_document: toJson(prop, time === undefined ? prop.value : prop.valueAtTime(time, true)) };
+      if (time === undefined) prop.setValue(doc);
+      else prop.setValueAtTime(time, doc);
+      const applied = (time === undefined ? prop.value : prop.valueAtTime(time, true)) as TextDocument;
+      return { layer_id: layer.id, paragraph_count: applied.paragraphCount, text_document: toJson(prop, applied), paragraph: paragraphSettings(applied) };
     });
   },
 };

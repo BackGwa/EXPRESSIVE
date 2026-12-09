@@ -25,7 +25,7 @@ export function itemKind(item: Item): ItemKind {
   if (isComp(item)) return "composition";
   if (isFolder(item)) return "folder";
   if (isFootage(item)) {
-    const source = item.mainSource as unknown as Record<string, unknown> | null;
+    const source = item.mainSource;
     if (source && "color" in source) return "solid";
     if (source && !("file" in source)) return "placeholder";
     return "footage";
@@ -98,7 +98,7 @@ export function layerKind(layer: Layer): string {
   if (isComp(source)) return "precomp";
   if (source && isFootage(source)) {
     const kind = itemKind(source);
-    return kind === "solid" ? (layer.adjustmentLayer ? "adjustment" : "solid") : kind;
+    return kind === "solid" && layer.adjustmentLayer ? "adjustment" : kind;
   }
   return layer.matchName;
 }

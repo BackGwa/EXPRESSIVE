@@ -1,6 +1,7 @@
 import type { Layer, Property, PropertyGroup } from "aftereffects";
 import { compBounds } from "../../ae/bounds";
 import { findComp, findLayer } from "../../ae/host";
+import { transformProperty } from "../../ae/paths";
 import { parseSvgPath, type PathShape } from "../../ae/svg-path";
 import { fromJson } from "../../ae/values";
 import description from "../../prompts/tools/draw_shape.md";
@@ -18,7 +19,12 @@ function pointsShape(entry: Input): PathShape {
     return [Number(point[0]), Number(point[1])] as [number, number];
   });
   if (vertices.length < 2) throw new ToolError("invalid_input", "A shape needs at least two points.");
-  const tangents = (field: string) => (has(entry, field) ? (list(entry, field) as Array<[number, number]>) : vertices.map(() => [0, 0] as [number, number]));
+  const tangents = (field: string) => {
+    if (!has(entry, field)) return vertices.map(() => [0, 0] as [number, number]);
+    const given = list(entry, field) as Array<[number, number]>;
+    if (given.length !== vertices.length) throw new ToolError("invalid_input", `"${field}" needs one [x, y] for each of the ${vertices.length} points.`);
+    return given;
+  };
   return { vertices, in_tangents: tangents("in_tangents"), out_tangents: tangents("out_tangents"), closed: optBool(entry, "closed") ?? true };
 }
 
@@ -26,6 +32,15 @@ function pathsOf(entry: Input): PathShape[] {
   if (has(entry, "svg_path")) return parseSvgPath(String(entry.svg_path));
   if (has(entry, "points")) return [pointsShape(entry)];
   throw new ToolError("invalid_input", `Each shape needs "svg_path" or "points".`);
+}
+
+function checkStyle(entry: Input): void {
+  if (has(entry, "stroke")) {
+    const stroke = obj(entry, "stroke");
+    numbers(stroke, "color");
+    optNum(stroke, "width");
+  }
+  if (has(entry, "fill")) numbers(entry, "fill");
 }
 
 function setChild(group: PropertyGroup, matchName: string, value: unknown): void {
@@ -50,9 +65,15 @@ function addShapeGroup(layer: Layer, entry: Input, index: number): Record<string
     setChild(strokeGroup, "ADBE Vector Stroke Color", numbers(stroke, "color"));
     setChild(strokeGroup, "ADBE Vector Stroke Width", optNum(stroke, "width") ?? 4);
   }
-  const fill = has(entry, "fill") ? (entry.fill === null ? null : numbers(entry, "fill")) : stroke ? null : DEFAULT_FILL;
+  const fill = fillColor(entry, stroke !== null);
   if (fill) setChild(vectors().addProperty("ADBE Vector Graphic - Fill") as PropertyGroup, "ADBE Vector Fill Color", fill);
   return { name: (contents.property(position) as PropertyGroup).name, content_index: position, path_count: paths.length };
+}
+
+function fillColor(entry: Input, hasStroke: boolean): number[] | null {
+  if (entry.fill === null) return null;
+  if (entry.fill !== undefined) return numbers(entry, "fill");
+  return hasStroke ? null : DEFAULT_FILL;
 }
 
 function targetLayer(input: Input): Layer {
@@ -63,9 +84,8 @@ function targetLayer(input: Input): Layer {
   }
   const layer = findComp(num(input, "comp_id")).layers.addShape();
   layer.name = optStr(input, "layer_name") ?? "Shape Layer";
-  const transform = layer.property("ADBE Transform Group") as PropertyGroup;
-  (transform.property("ADBE Anchor Point") as Property).setValue([0, 0, 0]);
-  (transform.property("ADBE Position") as Property).setValue([0, 0, 0]);
+  transformProperty(layer, "ADBE Anchor Point").setValue([0, 0, 0]);
+  transformProperty(layer, "ADBE Position").setValue([0, 0, 0]);
   return layer;
 }
 
@@ -109,7 +129,10 @@ export const drawShape: ToolDefinition = {
     return runWrite("EXPRESSIVE: draw shape", () => {
       if (has(input, "layer_id") === has(input, "comp_id")) throw new ToolError("invalid_input", `Give either "comp_id" or "layer_id".`);
       const shapes = list(input, "shapes") as Input[];
-      shapes.forEach(pathsOf);
+      shapes.forEach((entry) => {
+        pathsOf(entry);
+        checkStyle(entry);
+      });
       const layer = targetLayer(input);
       const groups = shapes.map((entry, index) => addShapeGroup(layer, entry, index));
       return { layer_id: layer.id, name: layer.name, groups, comp_bounds: compBounds(layer, true) };

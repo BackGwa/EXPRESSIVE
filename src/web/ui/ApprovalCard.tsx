@@ -12,13 +12,13 @@ export function ApprovalCard({ item }: { item: ToolItem }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const isScript = item.name === "run_script";
-  const titleKey = `approval.${item.name}` as MessageKey;
+  const title = item.connector ? t("approval.connector", { connector: item.connector }) : t(`approval.${item.name}` as MessageKey);
 
   return (
     <div className="card approval">
       <div className="card-head">
         <Icon name={isScript ? "code" : "pencil"} tone="warm" />
-        <span className="card-title">{t(titleKey)}</span>
+        <span className="card-title">{title}</span>
         {!isScript && <span className="muted small push">{t("ui.opsCount", { count: item.changes.length })}</span>}
       </div>
       {isScript ? (

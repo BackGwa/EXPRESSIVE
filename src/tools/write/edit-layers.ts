@@ -1,4 +1,4 @@
-import type { Layer } from "aftereffects";
+import type { CompItem, Layer } from "aftereffects";
 import { ae, enumValue, layerKind } from "../../ae/host";
 import { round } from "../../ae/time";
 import description from "../../prompts/tools/edit_layers.md";
@@ -10,7 +10,9 @@ import type { ToolDefinition } from "../types";
 
 const LAYER_KINDS = ["solid", "adjustment", "text", "box_text", "shape", "null", "camera", "light", "item"] as const;
 
-const SWITCHES: Record<string, keyof Layer> = {
+type SwitchField = "threeDLayer" | "adjustmentLayer" | "guideLayer" | "shy" | "solo" | "enabled" | "motionBlur" | "collapseTransformation" | "timeRemapEnabled";
+
+const SWITCHES: Record<string, SwitchField> = {
   three_d: "threeDLayer",
   adjustment: "adjustmentLayer",
   guide: "guideLayer",
@@ -21,6 +23,10 @@ const SWITCHES: Record<string, keyof Layer> = {
   collapse: "collapseTransformation",
   time_remap: "timeRemapEnabled",
 };
+
+function layersOf(comp: CompItem): Layer[] {
+  return Array.from({ length: comp.numLayers }, (_, index) => comp.layer(index + 1));
+}
 
 function describeLayer(layer: Layer): Input {
   return { layer_id: layer.id, name: layer.name, kind: layerKind(layer), index: layer.index };
@@ -154,7 +160,6 @@ const setAttributes: Operation = {
     const layer = scope.layer(op.layer_id, "layer_id");
     const switches = has(op, "switches") ? obj(op, "switches") : {};
     if (switches.locked === false) layer.locked = false;
-    const writable = layer as unknown as Record<string, unknown>;
     const name = optStr(op, "name");
     if (name !== undefined) layer.name = name;
     if (op.parent_id === null) layer.parent = null;
@@ -171,13 +176,13 @@ const setAttributes: Operation = {
     if (label !== undefined) layer.label = label;
     const comment = optStr(op, "comment");
     if (comment !== undefined) layer.comment = comment;
-    if (has(op, "blending_mode")) writable.blendingMode = enumValue(ae.BlendingMode, str(op, "blending_mode"), "blending mode");
-    if (has(op, "quality")) writable.quality = enumValue(ae.LayerQuality, str(op, "quality"), "layer quality");
+    if (has(op, "blending_mode")) layer.blendingMode = enumValue(ae.BlendingMode, str(op, "blending_mode"), "blending mode");
+    if (has(op, "quality")) layer.quality = enumValue(ae.LayerQuality, str(op, "quality"), "layer quality");
     if (has(op, "auto_orient")) layer.autoOrient = enumValue(ae.AutoOrientType, str(op, "auto_orient"), "auto-orient type");
     for (const [key, field] of Object.entries(SWITCHES)) {
       if (switches[key] === undefined) continue;
       if (!(field in layer)) throw new ToolError("switch_not_available", `The ${key} switch does not exist on ${layerKind(layer)} layers.`);
-      writable[field] = switches[key];
+      layer[field] = switches[key] as boolean;
     }
     if (switches.locked === true) layer.locked = true;
     return { ...describeLayer(layer), in_point: round(layer.inPoint), out_point: round(layer.outPoint), parent_id: layer.parent ? layer.parent.id : null };
@@ -224,7 +229,7 @@ const precompose: Operation = {
     const indices = layers.map((layer) => layer.index).sort((a, b) => a - b);
     const created = comp.layers.precompose(indices, str(op, "name"), optBool(op, "move_all_attributes") ?? true);
     scope.bindItem(op, created);
-    return { comp_id: created.id, name: created.name };
+    return { comp_id: created.id, name: created.name, layer: describeLayer(comp.layer(indices[0]!)) };
   },
 };
 
@@ -232,12 +237,17 @@ const copyToComp: Operation = {
   check(op, scope) {
     scope.checkLayer(op.layer_id, "layer_id");
     scope.checkComp(op.comp_id, "comp_id");
+    scope.declare(op, "layer");
   },
   run(op, scope) {
     const layer = scope.layer(op.layer_id, "layer_id");
     const comp = scope.comp(op.comp_id, "comp_id");
+    const existing = new Set(layersOf(comp).map((other) => other.id));
     layer.copyToComp(comp);
-    return { copied_into: comp.id, new_layer: describeLayer(comp.layer(1)) };
+    const copy = layersOf(comp).find((other) => !existing.has(other.id));
+    if (!copy) throw new ToolError("copy_failed", `"${layer.name}" could not be copied into "${comp.name}".`);
+    scope.bindLayer(op, copy);
+    return { copied_into: comp.id, new_layer: describeLayer(copy) };
   },
 };
 

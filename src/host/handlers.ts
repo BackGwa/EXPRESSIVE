@@ -1,11 +1,12 @@
 import type { storage } from "uxp";
-import type { Attachment, ContextChips } from "../agent/transcript";
-import { captureContext, projectName, renderContext, type ContextSnapshot } from "../ae/context";
+import type { Attachment } from "../agent/transcript";
+import { captureContext, projectName, renderContext } from "../ae/context";
 import { captureEnvironment } from "../ae/environment";
 import { listMentionables } from "../ae/mentions";
 import { ae } from "../ae/host";
 import { translator } from "../i18n";
 import type { HostMethod, HostParams, HostResult, ProjectInfo } from "../shared/protocol";
+import { dataFolder } from "../storage/files";
 import { ensureProjectId, readProjectId } from "../storage/project-meta";
 import { deleteMemory, listMemoryFiles, readMemoryFile, writeMemoryFile } from "../storage/memory";
 import { deleteProjectSessions, deleteSession, listAllSessions, loadSession, saveSession } from "../storage/sessions";
@@ -15,11 +16,11 @@ import { toErrorPayload } from "../tools/errors";
 import { findTool, TOOLS } from "../tools/registry";
 import { findSessions } from "../tools/read/sessions";
 import { SERVER_TOOL_SUMMARIES } from "../tools/server";
-import type { ToolOutcome } from "../tools/types";
+import { jsonError } from "../tools/types";
 import { callConnectorTool, connectorToolOf, syncConnectors } from "./connectors";
-import { readHostTheme, themeFor } from "./theme";
+import { errorMessage } from "../util/error";
 import { copyIntoData, outputFolder, outputFolderPath } from "./files";
-import { dataFolder } from "../storage/files";
+import { hostPlatform, readHostTheme, themeFor } from "./theme";
 
 const uxp = require("uxp");
 
@@ -33,14 +34,6 @@ function kindOf(name: string): Attachment["kind"] {
   return "file";
 }
 
-function chipsOf(snapshot: ContextSnapshot): ContextChips {
-  return {
-    comp: snapshot.active_comp?.name ?? null,
-    layers: snapshot.selected_layers.map((layer) => layer.name),
-    time: snapshot.current_time ? `${snapshot.current_time.seconds}s` : null,
-  };
-}
-
 async function writable(folder: () => Promise<storage.Folder>): Promise<string | null> {
   try {
     const file = await (await folder()).createFile(".expressive-check", { overwrite: true });
@@ -48,16 +41,12 @@ async function writable(folder: () => Promise<storage.Folder>): Promise<string |
     await file.delete();
     return null;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return errorMessage(error);
   }
 }
 
 function readProject(): ProjectInfo {
   return { id: readProjectId(), name: projectName(), saved: !!ae.app.project.file };
-}
-
-function errorOutcome(error: unknown): ToolOutcome {
-  return { content: [{ type: "text", text: JSON.stringify(toErrorPayload(error)) }], isError: true };
 }
 
 type Handlers = { [M in HostMethod]: (params: HostParams<M>) => HostResult<M> | Promise<HostResult<M>> };
@@ -66,18 +55,15 @@ export const handlers: Handlers = {
   hello: () => ({
     theme: readHostTheme(),
     locale: ae.app.isoLanguage,
-    version: require("uxp").versions.plugin,
-    platform: require("os").platform() === "win32" ? "win32" : "darwin",
+    version: uxp.versions.plugin,
+    platform: hostPlatform(),
     tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, access: tool.access, ...(tool.stage ? { stage: tool.stage } : {}), ...(tool.native ? { native: tool.native } : {}), ...(tool.feature ? { feature: tool.feature } : {}) })),
   }),
-  theme: (mode) => themeFor(mode),
-  captureContext: () => {
-    const snapshot = captureContext();
-    return { text: renderContext(snapshot), chips: chipsOf(snapshot) };
-  },
-  captureEnvironment: () => captureEnvironment(),
+  theme: themeFor,
+  captureContext: () => renderContext(captureContext()),
+  captureEnvironment,
   checkStorage: async () => ({ data: await writable(() => dataFolder([])), output: await writable(outputFolder), outputPath: outputFolderPath() }),
-  listMentionables: (query) => listMentionables(query),
+  listMentionables,
   describeTool: ({ name, input, language }) => {
     const tool = findTool(name);
     const t = translator(language);
@@ -87,37 +73,32 @@ export const handlers: Handlers = {
     return { summary: tool.summarize(input, t), changes: tool.describeChanges?.(input, t) ?? [] };
   },
   runTool: async ({ name, input }) => {
-    if (connectorToolOf(name)) {
-      try {
-        return await callConnectorTool(name, input);
-      } catch (error) {
-        return errorOutcome(error);
-      }
-    }
-    const tool = findTool(name);
-    if (!tool?.execute) return errorOutcome(new Error(`There is no executable tool named ${name}.`));
     try {
+      if (connectorToolOf(name)) return await callConnectorTool(name, input);
+      const tool = findTool(name);
+      if (!tool?.execute) throw new Error(`There is no executable tool named ${name}.`);
       return await tool.execute(input);
     } catch (error) {
-      return errorOutcome(error);
+      return jsonError(toErrorPayload(error));
     }
   },
-  loadSettings: () => loadSettings(),
-  saveSettings: (settings) => saveSettings(settings),
-  loadApiKey: () => loadApiKey(),
-  saveApiKey: (key) => saveApiKey(key),
-  removeApiKey: () => removeApiKey(),
-  readProject: () => readProject(),
-  ensureProjectId: () => ensureProjectId(),
-  listSessions: () => listAllSessions(),
+  loadSettings,
+  saveSettings,
+  loadApiKey,
+  saveApiKey,
+  removeApiKey,
+  readProject,
+  ensureProjectId,
+  listSessions: listAllSessions,
   loadSession: ({ projectId, id }) => loadSession(projectId, id),
   saveSession: (session) => saveSession(session, session.projectId === readProjectId() && ae.app.project.file ? projectName() : null),
   deleteSession: ({ projectId, id }) => deleteSession(projectId, id),
-  deleteProjectSessions: (projectId) => deleteProjectSessions(projectId),
+  deleteProjectSessions,
   searchSessions: (query) => findSessions(query, 50),
   pickFiles: async () => {
     const picked = await uxp.storage.localFileSystem.getFileForOpening({ allowMultiple: true });
-    const files = Array.isArray(picked) ? picked : picked ? [picked] : [];
+    if (!picked) return [];
+    const files = Array.isArray(picked) ? picked : [picked];
     const attachments: Attachment[] = [];
     for (const file of files) {
       const kind = kindOf(file.name);
@@ -125,22 +106,22 @@ export const handlers: Handlers = {
     }
     return attachments;
   },
-  listMemory: () => listMemoryFiles(),
-  readMemory: (path) => readMemoryFile(path),
+  listMemory: listMemoryFiles,
+  readMemory: readMemoryFile,
   saveMemory: ({ path, text }) => writeMemoryFile(path, text),
   deleteMemory: async (path) => {
     await deleteMemory(path);
   },
-  syncConnectors: (connectors) => syncConnectors(connectors),
-  listSkills: () => listSkills(),
-  previewSkillArchive: () => previewSkillArchive(),
-  installSkill: () => installPendingSkill(),
-  discardSkill: () => discardPendingSkill(),
-  deleteSkill: (name) => deleteSkill(name),
+  syncConnectors,
+  listSkills,
+  previewSkillArchive,
+  installSkill: installPendingSkill,
+  discardSkill: discardPendingSkill,
+  deleteSkill,
   saveConnectorToken: ({ id, token }) => (token ? saveConnectorToken(id, token) : removeConnectorToken(id)),
   openUrl: async (url) => {
     if (!url.startsWith("https://")) throw new Error(`Only https addresses can be opened: ${url}`);
-    const failure = await require("uxp").shell.openExternal(url);
+    const failure = await uxp.shell.openExternal(url);
     if (failure) throw new Error(failure);
   },
 };

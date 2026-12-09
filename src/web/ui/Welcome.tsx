@@ -1,35 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Field } from "./Field";
 import { Icon } from "./icons";
 import { Pressable } from "./Pressable";
-import { useController, useT } from "./store";
+import { useT } from "./store";
+import { useKeyEntry } from "./useKeyEntry";
 
 function KeyEntry({ onBack }: { onBack: () => void }) {
   const t = useT();
-  const controller = useController();
-  const [key, setKey] = useState("");
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const focusInput = () => box.current?.querySelector("input")?.focus();
-  useEffect(focusInput, []);
-  const save = async () => {
-    const value = key.trim();
-    if (!value || checking) return;
-    setChecking(true);
-    setError(null);
-    const failure = await controller.saveVerifiedApiKey(value);
-    setChecking(false);
-    setError(failure);
+  const { key, change, checking, error, save } = useKeyEntry();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const focusFromBox = (event: MouseEvent) => {
+    if (event.target === input.current) return;
+    event.preventDefault();
+    input.current?.focus();
   };
   return (
     <div className="welcome-actions welcome-step">
-      <div ref={box} className={`pill-input${error ? " is-invalid" : ""}`} onMouseDown={(event) => event.target !== box.current?.querySelector("input") && (event.preventDefault(), focusInput())}>
+      <div className={`pill-input${error ? " is-invalid" : ""}`} onMouseDown={focusFromBox}>
         <Field
           password
           className="pill-input-field"
+          inputRef={input}
           value={key}
-          onChange={(value) => (setKey(value), setError(null))}
+          onChange={change}
           onKeyDown={(event) => {
             if (event.key === "Enter") void save();
             if (event.key === "Escape") onBack();

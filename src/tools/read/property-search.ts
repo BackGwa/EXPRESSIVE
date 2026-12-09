@@ -7,6 +7,9 @@ import propertiesDescription from "../../prompts/tools/find_properties.md";
 import { optBool, optNum, optStr, type Input } from "../input";
 import type { JsonSchema, ToolDefinition } from "../types";
 import { runRead } from "./run-read";
+import { errorMessage } from "../../util/error";
+
+const MARKER = "ADBE Marker";
 
 const scopeProperties: Record<string, JsonSchema> = {
   comp_id: { type: "integer", description: "Search only this composition." },
@@ -57,7 +60,7 @@ export const findProperties: ToolDefinition = {
         forEachProperty(layer, (prop) => {
           if (name && !prop.name.toLowerCase().includes(name)) return;
           if (matchName && !prop.matchName.toLowerCase().includes(matchName)) return;
-          if (animated !== undefined && prop.numKeys > 0 !== animated) return;
+          if (animated !== undefined && (prop.numKeys > 0 && prop.matchName !== MARKER) !== animated) return;
           if (expression !== undefined && hasExpression(prop) !== expression) return;
           total += 1;
           if (found.length >= limit) return;
@@ -77,7 +80,7 @@ function evaluationError(prop: Property, time: number): string {
   try {
     prop.valueAtTime(time, false);
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return errorMessage(error);
   }
   return prop.expressionError;
 }

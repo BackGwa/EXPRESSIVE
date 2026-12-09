@@ -63,17 +63,17 @@ export const listFonts: ToolDefinition = {
     return runRead(() => {
       const query = optStr(input, "query");
       const limit = optNum(input, "limit") ?? 60;
-      const found = ae.app.fonts.allFonts.flat().filter((font) => matches(query, font.familyName, font.styleName, font.postScriptName));
+      const found = ae.app.fonts.allFonts.flat().filter((font) => matches(query, font.familyName, font.styleName, font.postScriptName, font.nativeFamilyName, font.nativeStyleName));
       return {
         total_matches: found.length,
-        fonts: found.slice(0, limit).map((font) => ({ postscript_name: font.postScriptName, family: font.familyName, style: font.styleName })),
+        fonts: found.slice(0, limit).map(fontInfo),
         truncated: found.length > limit,
       };
     });
   },
 };
 
-function fontInfo(font: Font) {
+export function fontInfo(font: Font) {
   return { postscript_name: font.postScriptName, family: font.familyName, style: font.styleName };
 }
 
@@ -113,7 +113,7 @@ export const checkGlyphs: ToolDefinition = {
       }
       const query = optStr(input, "query");
       const limit = optNum(input, "limit") ?? 30;
-      const found = ae.app.fonts.allFonts.flat().filter((font) => matches(query, font.familyName, font.styleName, font.postScriptName) && font.hasGlyphsFor(text));
+      const found = ae.app.fonts.allFonts.flat().filter((font) => matches(query, font.familyName, font.styleName, font.postScriptName, font.nativeFamilyName, font.nativeStyleName) && font.hasGlyphsFor(text));
       return {
         characters_checked: characters.length,
         total_matches: found.length,

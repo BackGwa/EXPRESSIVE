@@ -13,11 +13,21 @@ type RefValue =
   | { kind: "item"; id: number }
   | { kind: "property"; target: PropertyTarget; path: PathSegment[] };
 
+function isRefName(value: unknown): value is string {
+  return typeof value === "string" && value.startsWith("$");
+}
+
+function targetFields(op: Input): Input {
+  const target = op.target;
+  if (!target || typeof target !== "object") throw new ToolError("invalid_input", `"target" must be {"layer_id": …} or {"comp_id": …}.`);
+  const fields = target as Input;
+  if (fields.layer_id === undefined && fields.comp_id === undefined) throw new ToolError("invalid_input", `"target" must contain layer_id or comp_id.`);
+  return fields;
+}
+
 export class Scope {
   private readonly declared = new Map<string, RefKind>();
   private readonly values = new Map<string, RefValue>();
-
-  constructor(readonly running: boolean) {}
 
   declare(op: Input, kind: RefKind): void {
     if (op.ref === undefined) return;
@@ -41,32 +51,24 @@ export class Scope {
     if (typeof op.ref === "string") this.values.set(op.ref, { kind: "property", target, path: pathOf(node) });
   }
 
-  layerId(value: unknown, field: string): number {
-    return this.id(value, field, "layer");
-  }
-
-  itemId(value: unknown, field: string): number {
-    return this.id(value, field, "item");
-  }
-
   layer(value: unknown, field: string): Layer {
-    return findLayer(this.layerId(value, field));
+    return findLayer(this.id(value, field, "layer"));
   }
 
   item(value: unknown, field: string): Item {
-    return findItem(this.itemId(value, field));
+    return findItem(this.id(value, field, "item"));
   }
 
   comp(value: unknown, field: string): CompItem {
-    return findComp(this.itemId(value, field));
+    return findComp(this.id(value, field, "item"));
   }
 
   folder(value: unknown, field: string): FolderItem {
-    return findFolder(this.itemId(value, field));
+    return findFolder(this.id(value, field, "item"));
   }
 
   footage(value: unknown, field: string): FootageItem {
-    return findFootage(this.itemId(value, field));
+    return findFootage(this.id(value, field, "item"));
   }
 
   checkLayer(value: unknown, field: string): void {
@@ -89,44 +91,42 @@ export class Scope {
     if (!this.isRef(value, field, "item")) findFootage(this.number(value, field));
   }
 
-  target(op: Input): PropertyTarget {
-    const target = op.target;
-    if (!target || typeof target !== "object") throw new ToolError("invalid_input", `"target" must be {"layer_id": …} or {"comp_id": …}.`);
-    const fields = target as Input;
-    if (fields.layer_id !== undefined) {
-      if (this.running) return { layer_id: this.layerId(fields.layer_id, "target.layer_id") };
-      this.checkLayer(fields.layer_id, "target.layer_id");
-      return { layer_id: -1 };
-    }
-    if (fields.comp_id !== undefined) {
-      if (this.running) return { comp_id: this.itemId(fields.comp_id, "target.comp_id") };
-      this.checkComp(fields.comp_id, "target.comp_id");
-      return { comp_id: -1 };
-    }
-    throw new ToolError("invalid_input", `"target" must contain layer_id or comp_id.`);
+  checkTarget(op: Input): void {
+    const fields = targetFields(op);
+    if (fields.layer_id !== undefined) this.checkLayer(fields.layer_id, "target.layer_id");
+    else this.checkComp(fields.comp_id, "target.comp_id");
   }
 
-  path(op: Input): PathSegment[] {
-    const segments = path(op);
-    const head = segments[0];
-    if (typeof head === "string" && head.startsWith("$")) this.isRef(head, "path[0]", "property");
-    return segments;
+  checkPath(op: Input): void {
+    const head = path(op)[0];
+    if (isRefName(head)) this.isRef(head, "path[0]", "property");
+  }
+
+  checkNode(op: Input): void {
+    this.checkTarget(op);
+    this.checkPath(op);
   }
 
   node(op: Input): { target: PropertyTarget; node: PropertyBase } {
-    const target = this.target(op);
-    const segments = this.path(op);
+    const segments = path(op);
     const head = segments[0];
-    if (typeof head === "string" && head.startsWith("$")) {
+    if (isRefName(head)) {
       const ref = this.values.get(head.slice(1));
       if (ref?.kind !== "property") throw new ToolError("unknown_ref", `Ref "${head}" does not name a property created earlier in this call.`);
       return { target: ref.target, node: resolvePath(ref.target, [...ref.path, ...segments.slice(1)]) };
     }
+    const target = this.target(op);
     return { target, node: resolvePath(target, segments) };
   }
 
+  private target(op: Input): PropertyTarget {
+    const fields = targetFields(op);
+    if (fields.layer_id !== undefined) return { layer_id: this.id(fields.layer_id, "target.layer_id", "layer") };
+    return { comp_id: this.id(fields.comp_id, "target.comp_id", "item") };
+  }
+
   private id(value: unknown, field: string, kind: "layer" | "item"): number {
-    if (typeof value === "string" && value.startsWith("$")) {
+    if (isRefName(value)) {
       const ref = this.values.get(value.slice(1));
       if (!ref || ref.kind !== kind) throw new ToolError("unknown_ref", `"${field}" refers to ${value}, which is not a ${kind} created earlier in this call.`);
       return ref.id;
@@ -135,7 +135,7 @@ export class Scope {
   }
 
   private isRef(value: unknown, field: string, kind: RefKind): boolean {
-    if (typeof value !== "string" || !value.startsWith("$")) return false;
+    if (!isRefName(value)) return false;
     const declared = this.declared.get(value.slice(1));
     if (declared !== kind) {
       throw new ToolError("unknown_ref", `"${field}" refers to ${value}, but no earlier operation in this call declares a ${kind} with ref "${value.slice(1)}".`);
@@ -158,28 +158,26 @@ export async function runOperations(input: Input, undoName: string, operations: 
   const ops = list(input, "operations") as Input[];
   if (ops.length === 0) return jsonError({ code: "invalid_input", message: `"operations" is empty.` });
 
-  const checking = new Scope(false);
+  const scope = new Scope();
   for (const [index, op] of ops.entries()) {
     try {
-      operationOf(op, operations).check(op, checking);
+      operationOf(op, operations).check(op, scope);
     } catch (error) {
       return jsonError({ failed: { op_index: index, op: op?.op, ...toErrorPayload(error) }, applied: [], note: "Nothing was changed because this operation failed validation." });
     }
   }
 
-  const scope = new Scope(true);
   const applied: Input[] = [];
-  let failed = null as Input | null;
-  await inUndoGroup(undoName, async () => {
+  const failed = await inUndoGroup(undoName, async (): Promise<Input | null> => {
     for (const [index, op] of ops.entries()) {
       try {
         const result = await operationOf(op, operations).run(op, scope);
         applied.push({ op_index: index, op: op.op, ...result });
       } catch (error) {
-        failed = { op_index: index, op: op.op, ...toErrorPayload(error) };
-        return;
+        return { op_index: index, op: op.op, ...toErrorPayload(error) };
       }
     }
+    return null;
   });
 
   if (failed) {

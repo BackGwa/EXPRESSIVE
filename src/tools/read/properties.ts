@@ -10,12 +10,6 @@ import { has, obj, optBool, optNum, path, type Input } from "../input";
 import type { ToolDefinition } from "../types";
 import { runRead } from "./run-read";
 
-interface Walk {
-  remaining: number;
-  truncated: boolean;
-  includeHidden: boolean;
-}
-
 export function readTarget(input: Input): PropertyTarget {
   const target = obj(input, "target");
   if (has(target, "layer_id")) return { layer_id: Number(target.layer_id) };
@@ -38,14 +32,13 @@ function describeProperty(prop: Property): Record<string, unknown> {
   return entry;
 }
 
-function describeNode(node: PropertyBase, depth: number, walk: Walk): Record<string, unknown> {
-  walk.remaining -= 1;
+function describeNode(node: PropertyBase, depth: number, includeHidden: boolean): Record<string, unknown> {
   const entry: Record<string, unknown> = { path: pathOf(node), name: node.name, match_name: node.matchName };
   if (node.canSetEnabled && !node.enabled) entry.enabled = false;
   if (isGroup(node)) {
     entry.kind = node.propertyType === ae.PropertyType.INDEXED_GROUP ? "indexed_group" : "group";
     entry.child_count = node.numProperties;
-    if (depth > 0) entry.children = childrenOf(node, depth - 1, walk);
+    if (depth > 0) entry.children = childrenOf(node, depth - 1, includeHidden);
   } else {
     entry.kind = "property";
     Object.assign(entry, describeProperty(node as Property));
@@ -53,16 +46,27 @@ function describeNode(node: PropertyBase, depth: number, walk: Walk): Record<str
   return entry;
 }
 
-function childrenOf(group: PropertyGroup, depth: number, walk: Walk): Record<string, unknown>[] {
+const ANIMATOR_PROPERTIES = "ADBE Text Animator Properties";
+const ANIMATOR_GROUPS = ["ADBE Text Animators", "ADBE Text Selectors", ANIMATOR_PROPERTIES];
+
+function isHidden(node: PropertyBase, parent: PropertyGroup): boolean {
+  if (parent.matchName === ANIMATOR_PROPERTIES) return !isChanged(node);
+  if (ANIMATOR_GROUPS.includes(node.matchName)) return (node as PropertyGroup).numProperties === 0;
+  return node.elided;
+}
+
+function isChanged(node: PropertyBase): boolean {
+  if (node.isModified || isGroup(node)) return true;
+  const prop = node as Property;
+  return prop.numKeys > 0 || (prop.canSetExpression && prop.expression !== "");
+}
+
+function childrenOf(group: PropertyGroup, depth: number, includeHidden: boolean): Record<string, unknown>[] {
   const entries: Record<string, unknown>[] = [];
   for (let i = 1; i <= group.numProperties; i++) {
     const child = group.property(i);
-    if (!child || (!walk.includeHidden && child.elided)) continue;
-    if (walk.remaining <= 0) {
-      walk.truncated = true;
-      break;
-    }
-    entries.push(describeNode(child, depth, walk));
+    if (!child || !child.matchName || (!includeHidden && isHidden(child, group))) continue;
+    entries.push(describeNode(child, depth, includeHidden));
   }
   return entries;
 }
@@ -81,8 +85,7 @@ export const getProperties: ToolDefinition = {
       },
       path: { type: "array", items: { type: ["string", "integer"] }, description: "Start below this path instead of at the layer. Omit for the whole layer." },
       depth: { type: "integer", minimum: 0, maximum: 12, description: "Levels to expand below the start. Default 2." },
-      include_hidden: { type: "boolean", description: "Also list properties After Effects hides in the Timeline. Default false." },
-      max_nodes: { type: "integer", minimum: 1, maximum: 2000, description: "Maximum nodes to return. Default 400." },
+      include_hidden: { type: "boolean", description: "Also list what is left out by default: groups After Effects marks as hidden, empty text animator groups, and the animator properties that still have their default value. Default false." },
     },
     required: ["target"],
   },
@@ -92,16 +95,16 @@ export const getProperties: ToolDefinition = {
   execute(input) {
     return runRead(() => {
       const target = readTarget(input);
-      const walk: Walk = { remaining: optNum(input, "max_nodes") ?? 400, truncated: false, includeHidden: optBool(input, "include_hidden") ?? false };
+      const includeHidden = optBool(input, "include_hidden") ?? false;
       const depth = optNum(input, "depth") ?? 2;
       if (has(input, "path")) {
-        return { nodes: [describeNode(resolvePath(target, path(input)), depth, walk)], truncated: walk.truncated };
+        return { nodes: [describeNode(resolvePath(target, path(input)), depth, includeHidden)] };
       }
       if ("comp_id" in target) {
-        return { nodes: [describeNode(resolvePath(target, ["ADBE Marker"]), depth, walk)], truncated: walk.truncated };
+        return { nodes: [describeNode(resolvePath(target, ["ADBE Marker"]), depth, includeHidden)] };
       }
       const layer = resolvePath(target, []) as PropertyGroup;
-      return { layer_id: target.layer_id, name: layer.name, nodes: childrenOf(layer, depth, walk), truncated: walk.truncated };
+      return { layer_id: target.layer_id, name: layer.name, nodes: childrenOf(layer, depth, includeHidden) };
     });
   },
 };

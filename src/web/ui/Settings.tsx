@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { LANGUAGE_NAMES, type LanguageSetting, type MessageKey } from "../../i18n";
 import { COMPACTION_RATIOS, type ActivityDisplay, type ConnectorConfig, type SendKey, type TextSize, type ThemeSetting } from "../../shared/settings";
 import { ratioLabel } from "../commands";
@@ -11,6 +11,7 @@ import { MemoryList } from "./MemoryList";
 import { Pressable } from "./Pressable";
 import type { SkillInfo, SkillPreview } from "../../shared/protocol";
 import { useAppState, useController, useT } from "./store";
+import { errorMessage } from "../../util/error";
 
 const INSTRUCTIONS_LIMIT = 5000;
 
@@ -48,8 +49,13 @@ function Row({ label, description, children }: { label: string; description?: st
 }
 
 function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    onChange(!on);
+  };
   return (
-    <div role="switch" aria-checked={on} aria-label={label} tabIndex={0} className={`toggle${on ? " is-on" : ""}`} onClick={() => onChange(!on)} onKeyDown={(event) => (event.key === " " || event.key === "Enter") && (event.preventDefault(), onChange(!on))}>
+    <div role="switch" aria-checked={on} aria-label={label} tabIndex={0} className={`toggle${on ? " is-on" : ""}`} onClick={() => onChange(!on)} onKeyDown={onKeyDown}>
       <span className="toggle-knob" />
     </div>
   );
@@ -279,6 +285,17 @@ function AddConnectorDialog({ open, onClose }: { open: boolean; onClose: () => v
     }
     void controller.addConnector(name.trim(), address, token.trim()).then(onClose);
   };
+  const changeName = (value: string) => {
+    setName(value);
+    setInvalid(false);
+  };
+  const changeUrl = (value: string) => {
+    setUrl(value);
+    setInvalid(false);
+  };
+  const connectOnEnter = (event: KeyboardEvent) => {
+    if (event.key === "Enter") connect();
+  };
 
   return (
     <Dialog
@@ -295,11 +312,11 @@ function AddConnectorDialog({ open, onClose }: { open: boolean; onClose: () => v
       <div className="connector-form">
         <label className="connector-field">
           <span>{t("ui.connectors.name")}</span>
-          <Field className="field" value={name} onChange={(value) => (setName(value), setInvalid(false))} />
+          <Field className="field" value={name} onChange={changeName} />
         </label>
         <label className="connector-field">
           <span>{t("ui.connectors.url")}</span>
-          <Field className="field" value={url} onChange={(value) => (setUrl(value), setInvalid(false))} onKeyDown={(event) => event.key === "Enter" && connect()} />
+          <Field className="field" value={url} onChange={changeUrl} onKeyDown={connectOnEnter} />
         </label>
         <label className="connector-field">
           <span>{t("ui.connectors.token")}</span>
@@ -315,20 +332,28 @@ function AddConnectorDialog({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 function ConnectorRow({ connector, onRemove }: { connector: ConnectorConfig; onRemove: () => void }) {
   const t = useT();
   const controller = useController();
   const app = useAppState();
   const [open, setOpen] = useState(false);
   const status = app.connectors.find((entry) => entry.id === connector.id);
-  const host = (() => {
-    try {
-      return new URL(connector.url).host;
-    } catch {
-      return connector.url;
-    }
-  })();
-  const detail = !connector.enabled ? host : status?.error ? null : status?.connected ? `${host} · ${t("ui.connectors.tools", { count: status.tools.length })}` : t("ui.connectors.connecting");
+  const host = hostOf(connector.url);
+  const describeStatus = () => {
+    if (!connector.enabled) return host;
+    if (status?.error) return null;
+    if (status?.connected) return `${host} · ${t("ui.connectors.tools", { count: status.tools.length })}`;
+    return t("ui.connectors.connecting");
+  };
+  const detail = describeStatus();
   return (
     <div className="connector">
       <div className="settings-row">
@@ -457,7 +482,7 @@ function SkillsTab() {
     controller
       .previewSkill()
       .then(setPreview)
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+      .catch((reason: unknown) => setError(errorMessage(reason)));
   };
   const cancel = () => {
     setPreview(null);
@@ -465,7 +490,7 @@ function SkillsTab() {
   };
   const install = () => {
     setPreview(null);
-    controller.installSkill().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+    controller.installSkill().catch((reason: unknown) => setError(errorMessage(reason)));
   };
 
   return (

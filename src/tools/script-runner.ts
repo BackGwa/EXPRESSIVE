@@ -1,7 +1,6 @@
 import { ae } from "../ae/host";
-import { inUndoGroup } from "../ae/undo";
-import { toErrorPayload } from "./errors";
-import { jsonError, jsonResult, type ToolOutcome } from "./types";
+import type { ToolOutcome } from "./types";
+import { runWrite } from "./write/run-write";
 
 const MAX_RESULT_LENGTH = 20000;
 
@@ -21,12 +20,7 @@ function serialize(value: unknown): unknown {
 }
 
 export async function runAeScript(code: string, undoName: string, inputs: Record<string, unknown> = {}): Promise<ToolOutcome> {
-  try {
-    const names = ["ae", "app", "project", ...Object.keys(inputs)];
-    const body = new Function(...names, `return (async () => {\n${code}\n})();`) as (...args: unknown[]) => Promise<unknown>;
-    const result = await inUndoGroup(undoName, () => body(ae, ae.app, ae.app.project, ...Object.values(inputs)));
-    return jsonResult({ result: serialize(result) });
-  } catch (error) {
-    return jsonError(toErrorPayload(error));
-  }
+  const names = ["ae", "app", "project", ...Object.keys(inputs)];
+  const body = new Function(...names, `return (async () => {\n${code}\n})();`) as (...args: unknown[]) => Promise<unknown>;
+  return runWrite(undoName, async () => ({ result: serialize(await body(ae, ae.app, ae.app.project, ...Object.values(inputs))) }));
 }

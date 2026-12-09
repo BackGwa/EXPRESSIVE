@@ -1,35 +1,23 @@
 import { useEffect, useState } from "react";
-import type { ContextChips } from "../../agent/transcript";
-import { compactionTrigger } from "../../shared/settings";
-import { chipText } from "../chips";
-import { contextUsed } from "../context";
-import type { MessageKey } from "../../i18n";
+import { compactionTrigger, selectedModel } from "../../shared/settings";
+import { compactNumber, contextUsed } from "../context";
 import type { Diagnosis, PanelDialog } from "../controller";
 import { Dialog } from "./Dialog";
 import { Icon } from "./icons";
 import { useAgentState, useAppState, useController, useT } from "./store";
-
-function useCompact(): (value: number) => string {
-  const app = useAppState();
-  const format = new Intl.NumberFormat(app.language, { notation: "compact", maximumFractionDigits: 1 });
-  return (value) => format.format(value);
-}
 
 function ContextBody() {
   const t = useT();
   const controller = useController();
   const app = useAppState();
   const agent = useAgentState();
-  const compact = useCompact();
-  const [chips, setChips] = useState<ContextChips | null>(null);
-
+  const compact = compactNumber(app.language);
   useEffect(() => {
     void controller.refreshContext();
-    void controller.captureContext().then((context) => setChips(context?.chips ?? null));
   }, []);
 
   const parts = app.contextParts;
-  const model = app.models.find((option) => option.id === app.settings.model);
+  const model = selectedModel(app.models, app.settings);
   const total = model?.contextWindow ?? null;
   if (app.contextError) return <div className="info-meta">{app.contextError}</div>;
   if (!parts) return <span className="spinner" />;
@@ -44,7 +32,6 @@ function ContextBody() {
     { key: "instructions", label: t("info.instructions"), value: parts.instructions },
   ];
   const percent = (value: number) => `${((value / total) * 100).toFixed(1)}%`;
-  const context = chips ? chipText(chips) : "";
   const trigger = compactionTrigger(model, app.settings.compactionRatio);
 
   return (
@@ -72,7 +59,6 @@ function ContextBody() {
         <span className="context-value">{compact(total - used)}</span>
         <span className="context-percent">{percent(total - used)}</span>
       </div>
-      {context && <div className="context-ae">{context}</div>}
       {trigger && <div className="context-foot">{t("info.untilCompaction", { tokens: compact(Math.max(0, trigger - used)) })}</div>}
     </>
   );
@@ -109,17 +95,16 @@ function DoctorBody() {
   );
 }
 
-const TITLES: Record<Exclude<PanelDialog, "key">, MessageKey> = { context: "info.context", doctor: "info.doctor" };
-
 export function InfoDialogs({ dialog, onClose }: { dialog: PanelDialog | null; onClose: () => void }) {
   const t = useT();
   return (
     <>
-      {(["context", "doctor"] as const).map((name) => (
-        <Dialog key={name} open={dialog === name} title={t(TITLES[name])} onClose={onClose}>
-          {name === "context" ? <ContextBody /> : <DoctorBody />}
-        </Dialog>
-      ))}
+      <Dialog open={dialog === "context"} title={t("info.context")} onClose={onClose}>
+        <ContextBody />
+      </Dialog>
+      <Dialog open={dialog === "doctor"} title={t("info.doctor")} onClose={onClose}>
+        <DoctorBody />
+      </Dialog>
     </>
   );
 }

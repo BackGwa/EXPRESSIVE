@@ -6,14 +6,17 @@ import fontsDescription from "../../prompts/tools/get_used_fonts.md";
 import findDescription from "../../prompts/tools/find_layers.md";
 import { optBool, optNum, optStr } from "../input";
 import type { ToolDefinition } from "../types";
+import { fontInfo } from "./catalog";
 import { runRead } from "./run-read";
 
-function effectMatchNames(layer: Layer): string[] {
+function hasEffect(layer: Layer, query: string): boolean {
   const effects = layer.property("ADBE Effect Parade") as PropertyGroup | null;
-  if (!effects) return [];
-  const names: string[] = [];
-  for (let i = 1; i <= effects.numProperties; i++) names.push(effects.property(i)!.matchName);
-  return names;
+  if (!effects) return false;
+  for (let i = 1; i <= effects.numProperties; i++) {
+    const effect = effects.property(i)!;
+    if (effect.matchName.toLowerCase().includes(query) || effect.name.toLowerCase().includes(query)) return true;
+  }
+  return false;
 }
 
 export const findLayers: ToolDefinition = {
@@ -48,8 +51,7 @@ export const findLayers: ToolDefinition = {
           const layer = comp.layer(i);
           if (name && !layer.name.toLowerCase().includes(name)) continue;
           if (kind && layerKind(layer) !== kind) continue;
-          const effects = effect ? effectMatchNames(layer) : [];
-          if (effect && !effects.some((matchName) => matchName.toLowerCase().includes(effect))) continue;
+          if (effect && !hasEffect(layer, effect)) continue;
           total += 1;
           if (found.length < limit) {
             found.push({ layer_id: layer.id, name: layer.name, kind: layerKind(layer), index: layer.index, comp_id: comp.id, comp_name: comp.name, in_point: round(layer.inPoint), out_point: round(layer.outPoint) });
@@ -75,9 +77,7 @@ export const getUsedFonts: ToolDefinition = {
       const missing = new Set(ae.app.fonts.missingOrSubstitutedFonts.map((font) => font.postScriptName));
       return {
         fonts: project().usedFonts.map(({ font, usedAt }) => ({
-          postscript_name: font.postScriptName,
-          family: font.familyName,
-          style: font.styleName,
+          ...fontInfo(font),
           missing_or_substituted: missing.has(font.postScriptName),
           ...(includeLayers ? { layer_ids: [...new Set(usedAt.map((use) => use.layerID))] } : {}),
         })),

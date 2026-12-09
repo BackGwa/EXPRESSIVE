@@ -2,10 +2,9 @@ import type { TranscriptItem } from "../../agent/transcript";
 import listDescription from "../../prompts/tools/list_sessions.md";
 import readDescription from "../../prompts/tools/read_session.md";
 import searchDescription from "../../prompts/tools/search_sessions.md";
-import type { SessionRecord } from "../../shared/protocol";
+import type { SessionRecord, SessionSearchResult, SessionSummary } from "../../shared/protocol";
 import { readProjectId } from "../../storage/project-meta";
 import { activeSessionId, listAllSessions, loadSession } from "../../storage/sessions";
-import type { SessionSearchResult, SessionSummary } from "../../shared/protocol";
 import { ToolError } from "../errors";
 import { optNum, optStr, str } from "../input";
 import type { ToolDefinition } from "../types";
@@ -180,8 +179,8 @@ export const readSession: ToolDefinition = {
       const total = messages.length;
       const requestedFrom = optNum(input, "from");
       const requestedTo = optNum(input, "to");
-      const to = Math.min(total, requestedTo ?? total);
-      const from = Math.max(1, requestedFrom ?? (requestedTo !== undefined ? to - DEFAULT_READ_COUNT + 1 : total - DEFAULT_READ_COUNT + 1));
+      const to = Math.min(total, requestedTo ?? (requestedFrom === undefined ? total : requestedFrom + DEFAULT_READ_COUNT - 1));
+      const from = Math.max(1, requestedFrom ?? to - DEFAULT_READ_COUNT + 1);
       if (total > 0 && from > to) throw new ToolError("invalid_range", `The range ${from} to ${to} is empty; the conversation has ${total} messages.`);
       return {
         session_id: session.id,

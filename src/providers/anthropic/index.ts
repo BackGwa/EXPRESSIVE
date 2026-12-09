@@ -3,6 +3,7 @@ import type {
   BetaContentBlockParam,
   BetaMessageParam,
   BetaTextBlockParam,
+  BetaTool,
   BetaToolResultBlockParam,
   BetaToolUnion,
   BetaBashCodeExecutionToolResultBlock,
@@ -10,8 +11,9 @@ import type {
   BetaWebFetchToolResultBlock,
   BetaWebSearchToolResultBlock,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import type { ToolContent } from "../../tools/types";
 import type { ModelInfo } from "@anthropic-ai/sdk/resources/models";
+import type { ToolContent } from "../../tools/types";
+import { errorMessage } from "../../util/error";
 import { EFFORTS, ProviderError, type ContextBreakdown, type ContextRequest, type HistoryEntry, type ModelOption, type Provider, type StopKind, type ToolCall, type TurnEvent, type TurnOutcome, type TurnRequest, type UserInput } from "../provider";
 
 const PROVIDER_ID = "anthropic";
@@ -22,7 +24,7 @@ const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 function toModelOption(info: ModelInfo): ModelOption {
   const capabilities = info.capabilities;
   const effort = capabilities?.effort;
-  const fallbackModels = (info as unknown as { allowed_fallback_models?: unknown }).allowed_fallback_models;
+  const fallbackModels = (info as ModelInfo & { allowed_fallback_models?: unknown }).allowed_fallback_models;
   return {
     id: info.id,
     label: info.display_name.replace(/^Claude\s+/, ""),
@@ -39,8 +41,12 @@ function toModelOption(info: ModelInfo): ModelOption {
   };
 }
 
+function createClient(apiKey: string): Anthropic {
+  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+}
+
 async function listModels(apiKey: string): Promise<ModelOption[]> {
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const client = createClient(apiKey);
   const models: ModelOption[] = [];
   try {
     for await (const info of client.models.list({ limit: 100 })) {
@@ -61,7 +67,7 @@ const STOP_KINDS: Record<string, StopKind> = {
   pause_turn: "pause",
 };
 
-function entry(role: HistoryEntry["role"], message: BetaMessageParam): HistoryEntry {
+function historyEntry(role: HistoryEntry["role"], message: BetaMessageParam): HistoryEntry {
   return { provider: PROVIDER_ID, role, data: message };
 }
 
@@ -115,7 +121,7 @@ function toProviderError(error: unknown): ProviderError {
   if (error instanceof Anthropic.RateLimitError) return new ProviderError("rate_limit", error.message);
   if (error instanceof Anthropic.APIConnectionError) return new ProviderError("network", error.message);
   if (error instanceof Anthropic.APIError) return new ProviderError(error.status === 529 ? "overloaded" : "other", error.message);
-  return new ProviderError("other", error instanceof Error ? error.message : String(error));
+  return new ProviderError("other", errorMessage(error));
 }
 
 function systemBlocks(request: ContextRequest): BetaTextBlockParam[] {
@@ -125,17 +131,21 @@ function systemBlocks(request: ContextRequest): BetaTextBlockParam[] {
   return system;
 }
 
+function webTools(model: ModelOption): BetaToolUnion[] {
+  if (!model.webTools) return [];
+  return model.dynamicFiltering ? FILTERED_WEB_TOOLS : BASIC_WEB_TOOLS;
+}
+
 function toolDefinitions(request: ContextRequest): BetaToolUnion[] {
-  const model = request.model;
   return request.tools.flatMap((tool): BetaToolUnion[] => {
     if (tool.native === "memory") return [{ type: "memory_20250818", name: "memory" }];
-    if (tool.native === "web") return model.webTools ? (model.dynamicFiltering ? FILTERED_WEB_TOOLS : BASIC_WEB_TOOLS) : [];
-    return [{ name: tool.name, description: tool.description, input_schema: tool.inputSchema as Extract<BetaToolUnion, { input_schema: unknown }>["input_schema"] }];
+    if (tool.native === "web") return webTools(request.model);
+    return [{ name: tool.name, description: tool.description, input_schema: tool.inputSchema as BetaTool.InputSchema }];
   });
 }
 
 async function measureContext(request: ContextRequest): Promise<ContextBreakdown> {
-  const client = new Anthropic({ apiKey: request.apiKey, dangerouslyAllowBrowser: true });
+  const client = createClient(request.apiKey);
   const messages: BetaMessageParam[] = [{ role: "user", content: "." }];
   const count = async (system: BetaTextBlockParam[] | undefined, tools: BetaToolUnion[] | undefined) =>
     (await client.beta.messages.countTokens({ model: request.model.id, messages, ...(system ? { system } : {}), ...(tools ? { tools } : {}) })).input_tokens;
@@ -154,7 +164,7 @@ async function measureContext(request: ContextRequest): Promise<ContextBreakdown
 }
 
 async function runTurn(request: TurnRequest, onEvent: (event: TurnEvent) => void): Promise<TurnOutcome> {
-  const client = new Anthropic({ apiKey: request.apiKey, dangerouslyAllowBrowser: true });
+  const client = createClient(request.apiKey);
   const model = request.model;
   const betas = [...(model.compaction ? [COMPACTION_BETA] : []), ...(model.fallback ? [FALLBACK_BETA] : [])];
   const system = systemBlocks(request);
@@ -203,8 +213,8 @@ async function runTurn(request: TurnRequest, onEvent: (event: TurnEvent) => void
     );
     const usage = message.usage;
     return {
-      entry: entry("assistant", { role: "assistant", content: message.content as unknown as BetaContentBlockParam[] }),
-      stop: (message.stop_reason && STOP_KINDS[message.stop_reason]) || "end",
+      entry: historyEntry("assistant", { role: "assistant", content: message.content as BetaContentBlockParam[] }),
+      stop: STOP_KINDS[message.stop_reason ?? ""] ?? "end",
       toolCalls,
       contextTokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + usage.output_tokens,
       refusalCategory: message.stop_reason === "refusal" ? (message.stop_details?.category ?? null) : null,
@@ -216,10 +226,9 @@ async function runTurn(request: TurnRequest, onEvent: (event: TurnEvent) => void
 
 export const anthropicProvider: Provider = {
   id: PROVIDER_ID,
-  name: "Anthropic",
   listModels,
   userMessage(input) {
-    return entry("user", { role: "user", content: userBlocks(input) });
+    return historyEntry("user", { role: "user", content: userBlocks(input) });
   },
   toolResults(results, followUp) {
     const content: BetaContentBlockParam[] = results.map((result) => ({
@@ -229,13 +238,13 @@ export const anthropicProvider: Provider = {
       ...(result.isError ? { is_error: true } : {}),
     }));
     if (followUp) content.push(...userBlocks(followUp));
-    return entry("user", { role: "user", content });
+    return historyEntry("user", { role: "user", content });
   },
   instructionsUpdate(instructions) {
-    return entry("system", { role: "system", content: `The person updated their instructions. From now on, these replace any instructions given earlier:\n\n${instructions}` });
+    return historyEntry("system", { role: "system", content: `The person updated their instructions. From now on, these replace any instructions given earlier:\n\n${instructions}` });
   },
   environmentUpdate(environment) {
-    return entry("system", { role: "system", content: `These environment values changed and now apply:\n\n${environment}` });
+    return historyEntry("system", { role: "system", content: `These environment values changed and now apply:\n\n${environment}` });
   },
   runTurn,
   measureContext,

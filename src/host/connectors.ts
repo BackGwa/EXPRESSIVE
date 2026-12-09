@@ -4,6 +4,9 @@ import type { ConnectorStatus, ConnectorSync, HostTool } from "../shared/protoco
 import type { ConnectorConfig } from "../shared/settings";
 import { loadConnectorToken } from "../storage/settings";
 import type { JsonSchema, ToolContent, ToolOutcome } from "../tools/types";
+import { errorMessage } from "../util/error";
+
+const uxp = require("uxp");
 
 interface RemoteTool {
   name: string;
@@ -25,10 +28,14 @@ interface ExposedTool {
 }
 
 const NAME_LIMIT = 64;
-const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+const IMAGE_MEDIA_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 const connections = new Map<string, Connection>();
 const exposed = new Map<string, ExposedTool>();
+
+function isReadOnly(tool: RemoteTool): boolean {
+  return tool.annotations?.readOnlyHint === true;
+}
 
 function slug(text: string): string {
   return text
@@ -59,7 +66,7 @@ async function listAllTools(client: Client): Promise<RemoteTool[]> {
 
 async function connect(config: ConnectorConfig, token: string | null, key: string): Promise<Connection> {
   const transport = new StreamableHTTPClientTransport(new URL(config.url), token ? { requestInit: { headers: { Authorization: `Bearer ${token}` } } } : undefined);
-  const client = new Client({ name: "EXPRESSIVE", version: require("uxp").versions.plugin });
+  const client = new Client({ name: "EXPRESSIVE", version: uxp.versions.plugin });
   await client.connect(transport);
   try {
     return { key, config, client, tools: await listAllTools(client) };
@@ -90,10 +97,10 @@ async function syncOne(config: ConnectorConfig): Promise<ConnectorStatus> {
       connections.set(config.id, connection);
     }
     connection.config = config;
-    return { id: config.id, connected: true, error: null, tools: connection.tools.map((tool) => ({ name: tool.name, readOnly: tool.annotations?.readOnlyHint === true })) };
+    return { id: config.id, connected: true, error: null, tools: connection.tools.map((tool) => ({ name: tool.name, readOnly: isReadOnly(tool) })) };
   } catch (error) {
     await disconnect(config.id);
-    return { id: config.id, connected: false, error: error instanceof Error ? error.message : String(error), tools: [] };
+    return { id: config.id, connected: false, error: errorMessage(error), tools: [] };
   }
 }
 
@@ -113,7 +120,7 @@ export async function syncConnectors(configs: ConnectorConfig[]): Promise<Connec
         name,
         description: `${tool.description ?? tool.name}\n\nProvided by the "${config.name}" connector as its "${tool.name}" tool.`,
         inputSchema: tool.inputSchema as JsonSchema,
-        access: tool.annotations?.readOnlyHint === true ? "read" : "write",
+        access: isReadOnly(tool) ? "read" : "write",
         connector: config.name,
       });
     }
@@ -121,15 +128,20 @@ export async function syncConnectors(configs: ConnectorConfig[]): Promise<Connec
   return { statuses, tools };
 }
 
-export function connectorToolOf(name: string): { connector: string; tool: string } | null {
+function resolveTool(name: string): { connection: Connection; toolName: string } | null {
   const entry = exposed.get(name);
   const connection = entry ? connections.get(entry.connectorId) : undefined;
-  return entry && connection ? { connector: connection.config.name, tool: entry.toolName } : null;
+  return entry && connection ? { connection, toolName: entry.toolName } : null;
+}
+
+export function connectorToolOf(name: string): { connector: string; tool: string } | null {
+  const resolved = resolveTool(name);
+  return resolved ? { connector: resolved.connection.config.name, tool: resolved.toolName } : null;
 }
 
 function contentOf(item: Record<string, unknown>): ToolContent {
   if (item.type === "text") return { type: "text", text: String(item.text ?? "") };
-  if (item.type === "image" && IMAGE_TYPES.has(String(item.mimeType))) {
+  if (item.type === "image" && IMAGE_MEDIA_TYPES.has(String(item.mimeType))) {
     return { type: "image", mediaType: item.mimeType as Extract<ToolContent, { type: "image" }>["mediaType"], base64: String(item.data ?? "") };
   }
   if (item.type === "resource") {
@@ -140,10 +152,9 @@ function contentOf(item: Record<string, unknown>): ToolContent {
 }
 
 export async function callConnectorTool(name: string, input: Record<string, unknown>): Promise<ToolOutcome> {
-  const entry = exposed.get(name);
-  const connection = entry ? connections.get(entry.connectorId) : undefined;
-  if (!entry || !connection) throw new Error(`The connector for ${name} is not connected.`);
-  const result = await connection.client.callTool({ name: entry.toolName, arguments: input });
+  const resolved = resolveTool(name);
+  if (!resolved) throw new Error(`The connector for ${name} is not connected.`);
+  const result = await resolved.connection.client.callTool({ name: resolved.toolName, arguments: input });
   const items = Array.isArray(result.content) ? (result.content as Array<Record<string, unknown>>) : [];
   const content = items.map(contentOf);
   if (content.length === 0 && result.structuredContent !== undefined) content.push({ type: "text", text: JSON.stringify(result.structuredContent) });

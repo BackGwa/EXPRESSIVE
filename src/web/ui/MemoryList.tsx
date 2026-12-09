@@ -21,7 +21,11 @@ export function MemoryList() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const refresh = () => controller.listMemory().then((list) => (setFiles(list), list));
+  const refresh = async () => {
+    const list = await controller.listMemory();
+    setFiles(list);
+    return list;
+  };
 
   const select = async (path: string) => {
     const content = await controller.readMemory(path);

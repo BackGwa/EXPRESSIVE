@@ -88,16 +88,10 @@ export interface ContextBreakdown {
   tools: number;
 }
 
-export interface TurnRequest {
-  apiKey: string;
-  model: ModelOption;
+export interface TurnRequest extends ContextRequest {
   effort: Effort | null;
   compactionTrigger: number | null;
-  system: string;
-  environment: string | null;
-  instructions: string | null;
   history: HistoryEntry[];
-  tools: ToolSpec[];
   signal: AbortSignal;
 }
 
@@ -114,7 +108,6 @@ export class ProviderError extends Error {
 
 export interface Provider {
   id: string;
-  name: string;
   listModels(apiKey: string): Promise<ModelOption[]>;
   userMessage(input: UserInput): HistoryEntry;
   toolResults(results: ToolResultInput[], followUp: UserInput | null): HistoryEntry;

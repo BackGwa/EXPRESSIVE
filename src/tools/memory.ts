@@ -1,8 +1,9 @@
 import description from "../prompts/tools/memory.md";
-import { createMemory, deleteMemory, insertIntoMemory, MemoryError, renameMemory, replaceInMemory, viewMemory } from "../storage/memory";
+import { createMemory, deleteMemory, insertIntoMemory, renameMemory, replaceInMemory, viewMemory } from "../storage/memory";
 import type { MessageKey } from "../i18n";
 import { num, str, type Input } from "./input";
 import type { ToolDefinition, ToolOutcome } from "./types";
+import { errorMessage } from "../util/error";
 
 const COMMANDS = ["view", "create", "str_replace", "insert", "delete", "rename"] as const;
 
@@ -21,7 +22,7 @@ function run(input: Input): Promise<string> {
     case "rename":
       return renameMemory(str(input, "old_path"), str(input, "new_path"));
     default:
-      throw new MemoryError(`Unknown command ${String(input.command)}. Use one of: ${COMMANDS.join(", ")}.`);
+      throw new Error(`Unknown command ${String(input.command)}. Use one of: ${COMMANDS.join(", ")}.`);
   }
 }
 
@@ -54,7 +55,7 @@ export const memory: ToolDefinition = {
     try {
       return { content: [{ type: "text", text: await run(input) }], isError: false };
     } catch (error) {
-      return { content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }], isError: true };
+      return { content: [{ type: "text", text: errorMessage(error) }], isError: true };
     }
   },
 };

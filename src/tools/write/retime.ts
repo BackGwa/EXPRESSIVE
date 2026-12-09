@@ -1,6 +1,6 @@
 import type { CompItem, Property } from "aftereffects";
 import { pathOf, resolveProperty, targetComp } from "../../ae/paths";
-import { compTime, round } from "../../ae/time";
+import { compTime, halfFrame, round } from "../../ae/time";
 import description from "../../prompts/tools/retime_keyframes.md";
 import { propertyLabel } from "../describe";
 import { ToolError } from "../errors";
@@ -59,15 +59,31 @@ function snapshot(prop: Property, index: number): KeySnapshot {
   };
 }
 
-function plan(entry: Input, timing: Timing): RetimePlan {
+interface KeyTime {
+  index: number;
+  time: number;
+}
+
+interface Selection {
+  prop: Property;
+  comp: CompItem;
+  tolerance: number;
+  all: KeyTime[];
+  inside: KeyTime[];
+}
+
+function select(entry: Input, timing: Timing): Selection {
   const target = readTarget(entry);
   const prop = resolveProperty(target, path(entry));
   const comp = targetComp(target);
-  const tolerance = 0.5 / comp.frameRate;
+  const tolerance = halfFrame(comp);
   const all = Array.from({ length: prop.numKeys }, (_, index) => ({ index: index + 1, time: prop.keyTime(index + 1) }));
   const inside = all.filter((key) => key.time >= timing.from - tolerance && key.time <= timing.to + tolerance);
   if (inside.length === 0) throw new ToolError("no_keyframes", `"${prop.name}" has no keyframes between ${timing.from}s and ${timing.to}s.`, "Call get_keyframes to see the keyframe times.");
-  const anchor = timing.anchor ?? inside[0]!.time;
+  return { prop, comp, tolerance, all, inside };
+}
+
+function plan({ prop, comp, tolerance, all, inside }: Selection, timing: Timing, anchor: number): RetimePlan {
   const times = inside.map((key) => anchor + (key.time - anchor) * timing.scale + timing.offset);
   const before = all.filter((key) => key.index < inside[0]!.index).map((key) => key.time);
   const after = all.filter((key) => key.index > inside[inside.length - 1]!.index).map((key) => key.time);
@@ -143,7 +159,7 @@ export const retimeKeyframes: ToolDefinition = {
       from: { type: "number", description: "Only keyframes at or after this time in seconds. Default the first keyframe." },
       to: { type: "number", description: "Only keyframes at or before this time in seconds. Default the last keyframe." },
       scale: { type: "number", description: "Time stretch factor; 2 makes the animation twice as long, 0.5 twice as fast. Default 1." },
-      anchor: { type: "number", description: "Time in seconds that stays fixed while scaling. Defaults to the first keyframe in the range of each property." },
+      anchor: { type: "number", description: "Time in seconds that stays fixed while scaling. Defaults to the earliest keyframe in the range across all the given properties." },
       offset: { type: "number", description: "Seconds to move the keyframes after scaling; negative moves them earlier. Default 0." },
     },
     required: ["properties"],
@@ -158,7 +174,9 @@ export const retimeKeyframes: ToolDefinition = {
   execute(input) {
     return runWrite("EXPRESSIVE: retime keyframes", () => {
       const settings = timing(input);
-      const plans = (list(input, "properties") as Input[]).map((entry) => plan(entry, settings));
+      const selections = (list(input, "properties") as Input[]).map((entry) => select(entry, settings));
+      const anchor = settings.anchor ?? Math.min(...selections.map((selection) => selection.inside[0]!.time));
+      const plans = selections.map((selection) => plan(selection, settings, anchor));
       return { scale: settings.scale, offset: settings.offset, properties: plans.map((retime) => apply(retime, settings.scale)) };
     });
   },

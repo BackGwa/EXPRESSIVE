@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type MutableRefObject } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type MutableRefObject, type RefObject } from "react";
 
 interface FieldProps {
   value: string;
@@ -11,9 +11,10 @@ interface FieldProps {
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
   onBlur?: () => void;
   areaRef?: MutableRefObject<HTMLTextAreaElement | null>;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }
 
-export function Field({ value, onChange, multiline = false, autoGrow = false, password = false, placeholder, className, onKeyDown, onBlur, areaRef }: FieldProps) {
+export function Field({ value, onChange, multiline = false, autoGrow = false, password = false, placeholder, className, onKeyDown, onBlur, areaRef, inputRef }: FieldProps) {
   const area = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
@@ -42,6 +43,7 @@ export function Field({ value, onChange, multiline = false, autoGrow = false, pa
   }
   return (
     <input
+      ref={inputRef}
       className={className}
       type={password ? "password" : "text"}
       placeholder={placeholder}

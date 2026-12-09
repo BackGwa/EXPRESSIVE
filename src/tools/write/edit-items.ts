@@ -99,12 +99,12 @@ const setComp: Operation = {
 const createFolder: Operation = {
   check(op, scope) {
     str(op, "name");
-    if (has(op, "parent_id")) scope.checkFolder(op.parent_id, "parent_id");
+    if (has(op, "folder_id")) scope.checkFolder(op.folder_id, "folder_id");
     scope.declare(op, "item");
   },
   run(op, scope) {
     const folder = project().items.addFolder(str(op, "name"));
-    moveInto(folder, op.parent_id, scope);
+    moveInto(folder, op.folder_id, scope);
     scope.bindItem(op, folder);
     return describeItem(folder);
   },
@@ -182,10 +182,12 @@ const importPlaceholder: Operation = {
   check(op, scope) {
     str(op, "name");
     for (const field of ["width", "height", "frame_rate", "duration"]) num(op, field);
+    if (has(op, "folder_id")) scope.checkFolder(op.folder_id, "folder_id");
     scope.declare(op, "item");
   },
   run(op, scope) {
     const item = project().importPlaceholder(str(op, "name"), num(op, "width"), num(op, "height"), num(op, "frame_rate"), num(op, "duration"));
+    moveInto(item, op.folder_id, scope);
     scope.bindItem(op, item);
     return describeItem(item);
   },
@@ -284,7 +286,6 @@ export const editItems: ToolDefinition = {
             item_id: idOrRef,
             comp_id: idOrRef,
             folder_id: { type: ["integer", "string", "null"] },
-            parent_id: { type: ["integer", "string", "null"] },
             name: { type: "string" },
             width: { type: "number" },
             height: { type: "number" },

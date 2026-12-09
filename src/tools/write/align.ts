@@ -1,6 +1,7 @@
-import type { Layer, Property, PropertyGroup } from "aftereffects";
+import type { Layer, Property } from "aftereffects";
 import { compBounds, type CompBounds } from "../../ae/bounds";
 import { findLayer } from "../../ae/host";
+import { transformProperty } from "../../ae/paths";
 import description from "../../prompts/tools/align_layers.md";
 import { layerLabel } from "../describe";
 import { ToolError } from "../errors";
@@ -12,12 +13,11 @@ const MODES = ["left", "center", "right", "top", "middle", "bottom", "distribute
 type Mode = (typeof MODES)[number];
 
 function positionProperties(layer: Layer): Array<{ prop: Property; axis: number | null }> {
-  const transform = layer.property("ADBE Transform Group") as PropertyGroup;
-  const position = transform.property("ADBE Position") as Property & { dimensionsSeparated?: boolean };
+  const position = transformProperty(layer, "ADBE Position");
   if (!position.dimensionsSeparated) return [{ prop: position, axis: null }];
   return [
-    { prop: transform.property("ADBE Position_0") as Property, axis: 0 },
-    { prop: transform.property("ADBE Position_1") as Property, axis: 1 },
+    { prop: transformProperty(layer, "ADBE Position_0"), axis: 0 },
+    { prop: transformProperty(layer, "ADBE Position_1"), axis: 1 },
   ];
 }
 

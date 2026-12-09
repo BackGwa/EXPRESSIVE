@@ -19,12 +19,10 @@ export function targetComp(target: PropertyTarget): CompItem {
   return "layer_id" in target ? findLayer(target.layer_id).containingComp : findComp(target.comp_id);
 }
 
-export function resolvePath(target: PropertyTarget, path: PathSegment[], start?: PropertyBase): PropertyBase {
+export function resolvePath(target: PropertyTarget, path: PathSegment[]): PropertyBase {
   let node: PropertyBase;
   let segments = path;
-  if (start) {
-    node = start;
-  } else if ("layer_id" in target) {
+  if ("layer_id" in target) {
     node = findLayer(target.layer_id);
   } else {
     const comp = findComp(target.comp_id);
@@ -59,12 +57,17 @@ export function resolvePath(target: PropertyTarget, path: PathSegment[], start?:
   return node;
 }
 
-export function resolveProperty(target: PropertyTarget, path: PathSegment[], start?: PropertyBase): Property {
-  const node = resolvePath(target, path, start);
+export function resolveProperty(target: PropertyTarget, path: PathSegment[]): Property {
+  const node = resolvePath(target, path);
   if (!isProperty(node)) {
     throw new ToolError("not_a_property", `"${node.name}" is a property group, not a property with a value.`, "Extend the path to one of its children.");
   }
   return node;
+}
+
+export function transformProperty(layer: Layer, matchName: string): Property {
+  const group = layer.property("ADBE Transform Group") as PropertyGroup;
+  return group.property(matchName) as Property;
 }
 
 export function pathOf(node: PropertyBase): PathSegment[] {

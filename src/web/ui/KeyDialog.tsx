@@ -3,32 +3,19 @@ import { ConfirmDialog, Dialog } from "./Dialog";
 import { Field } from "./Field";
 import { Pressable } from "./Pressable";
 import { useAppState, useController, useT } from "./store";
+import { useKeyEntry } from "./useKeyEntry";
 
 export function KeyDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
   const controller = useController();
   const app = useAppState();
-  const [key, setKey] = useState("");
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { key, change, checking, error, save } = useKeyEntry(onClose);
   const [removing, setRemoving] = useState(false);
+  const hasKey = app.apiKeyTail !== null;
 
   useEffect(() => {
-    if (!open) return;
-    setKey("");
-    setError(null);
+    if (open) change("");
   }, [open]);
-
-  const save = async () => {
-    const value = key.trim();
-    if (!value || checking) return;
-    setChecking(true);
-    setError(null);
-    const failure = await controller.saveVerifiedApiKey(value);
-    setChecking(false);
-    if (failure) setError(failure);
-    else onClose();
-  };
 
   return (
     <>
@@ -38,7 +25,7 @@ export function KeyDialog({ open, onClose }: { open: boolean; onClose: () => voi
         onClose={onClose}
         footer={
           <>
-            {app.hasApiKey && (
+            {hasKey && (
               <Pressable className="button dialog-foot-start" onPress={() => setRemoving(true)}>
                 {t("ui.key.remove")}
               </Pressable>
@@ -54,10 +41,12 @@ export function KeyDialog({ open, onClose }: { open: boolean; onClose: () => voi
           <Field
             password
             className={`field${error ? " is-invalid" : ""}`}
-            placeholder={app.hasApiKey ? `sk-ant-…${app.apiKeyTail}` : undefined}
+            placeholder={hasKey ? `sk-ant-…${app.apiKeyTail}` : undefined}
             value={key}
-            onChange={(value) => (setKey(value), setError(null))}
-            onKeyDown={(event) => event.key === "Enter" && void save()}
+            onChange={change}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void save();
+            }}
           />
           {error && <div className="small danger">{error}</div>}
         </div>

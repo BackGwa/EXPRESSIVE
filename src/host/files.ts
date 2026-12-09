@@ -1,13 +1,13 @@
 import type { storage } from "uxp";
 import { project } from "../ae/host";
-import { childFolder, dataFolder } from "../storage/files";
+import { childFolder, copyFile, dataFolder } from "../storage/files";
 import { ToolError } from "../tools/errors";
 import { randomId } from "../util/id";
 
 const uxp = require("uxp");
 const os = require("os");
 const OUTPUT_FOLDER = "EXPRESSIVE";
-const staged = new Map<string, string>();
+const staged = new Map<string, { version: string; url: string }>();
 
 function fileUrl(path: string): string {
   const normalized = path.replace(/\\/g, "/");
@@ -23,12 +23,14 @@ export async function entryAt(path: string): Promise<storage.Entry> {
 }
 
 export async function stageForWeb(path: string): Promise<string> {
-  const existing = staged.get(path);
-  if (existing) return existing;
   const source = await entryAt(path);
   if (!source.isFile) throw new ToolError("not_a_file", `${path} is a folder, not a file.`);
+  const { size, dateModified } = await source.getMetadata();
+  const version = `${size}:${dateModified.getTime()}`;
+  const existing = staged.get(path);
+  if (existing?.version === version) return existing.url;
   const url = await copyIntoData(source as storage.File, "media");
-  staged.set(path, url);
+  staged.set(path, { version, url });
   return url;
 }
 
@@ -36,9 +38,7 @@ export async function copyIntoData(file: storage.File, folderName: string): Prom
   const folder = await dataFolder([folderName]);
   const extension = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : "";
   const name = `${randomId()}${extension}`;
-  const bytes = (await file.read({ format: uxp.storage.formats.binary })) as ArrayBuffer;
-  const copy = await folder.createFile(name, { overwrite: true });
-  await copy.write(bytes, { format: uxp.storage.formats.binary });
+  await copyFile(file, folder, name);
   return `../${folderName}/${name}`;
 }
 

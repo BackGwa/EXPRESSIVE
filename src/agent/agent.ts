@@ -1,37 +1,27 @@
 import type { MessageKey } from "../i18n";
-import CONNECTORS_PROMPT from "../prompts/connectors.md";
-import MEMORY_PROMPT from "../prompts/memory.md";
-import RENDER_PROMPT from "../prompts/render.md";
-import SCRIPT_PROMPT from "../prompts/script.md";
-import SESSIONS_PROMPT from "../prompts/sessions.md";
-import SKILLS_PROMPT from "../prompts/skills.md";
-import WEB_PROMPT from "../prompts/web.md";
-import SYSTEM_PROMPT from "../prompts/system.md";
 import { provider } from "../providers";
-import { ProviderError, type Effort, type ModelOption, type ToolCall, type ToolResultInput, type ToolSpec, type TurnEvent, type UserInput } from "../providers/provider";
-import type { CapturedContext, EnvironmentValues, HostTool, SessionRecord, SkillInfo } from "../shared/protocol";
-import { compactionTrigger, effectiveEffort, type PermissionMode } from "../shared/settings";
+import { ProviderError, type ModelOption, type ProviderErrorKind, type ToolCall, type ToolResultInput, type ToolSpec, type TurnEvent, type TurnOutcome, type UserInput } from "../providers/provider";
+import type { EnvironmentValues, HostTool, SessionRecord, SkillInfo } from "../shared/protocol";
+import { compactionTrigger, effectiveEffort, type Settings } from "../shared/settings";
 import { readQuestions, type Answer } from "../tools/ask-user";
-import type { ToolFeature, ToolOutcome, ToolStage } from "../tools/types";
+import { jsonError, jsonResult, type ToolOutcome, type ToolStage } from "../tools/types";
+import { errorMessage } from "../util/error";
 import { randomId } from "../util/id";
 import { changedKeys, renderEnvironment } from "./environment";
-import type { AppliedState, Attachment, Mention, ToolItem, ToolStatus, TranscriptItem, UserAnchor } from "./transcript";
+import { buildSystemPrompt, buildToolSpecs, type FeatureSettings } from "./prompt";
+import type { AppliedState, Attachment, Mention, ToolItem, TranscriptItem, UserAnchor } from "./transcript";
 
-function hasScripts(skill: SkillInfo): boolean {
-  return skill.files.some((file) => file.kind === "script");
-}
-
-const WEB_TOOLS: ToolSpec = { name: "web", description: "", inputSchema: { type: "object" }, native: "web" };
+export type AgentPreferences = FeatureSettings & Pick<Settings, "model" | "effort" | "compactionRatio" | "permissionMode">;
 
 export interface AgentEnvironment {
   apiKey(): string | null;
-  preferences(): { model: string; effort: Effort; compactionRatio: number; memoryEnabled: boolean; sessionReference: boolean; webAccess: boolean; rendering: boolean; scriptExecution: boolean; permissionMode: PermissionMode };
+  preferences(): AgentPreferences;
   model(id: string): ModelOption | null;
   instructions(): string | null;
   tools(): HostTool[];
   skills(): SkillInfo[];
   projectId(): Promise<string>;
-  captureContext(): Promise<CapturedContext | null>;
+  captureContext(): Promise<string>;
   captureEnvironment(): Promise<EnvironmentValues>;
   describeTool(name: string, input: Record<string, unknown>): Promise<{ summary: string; changes: string[] }>;
   runTool(name: string, input: Record<string, unknown>): Promise<ToolOutcome>;
@@ -44,7 +34,7 @@ export interface OutgoingMessage {
   text: string;
   attachments: Attachment[];
   mentions: Mention[];
-  context: CapturedContext | null;
+  context: string | null;
   environment: EnvironmentValues | null;
 }
 
@@ -96,16 +86,20 @@ function imageOf(outcome: ToolOutcome): string | null {
   return image && image.type === "image" ? image.base64 : null;
 }
 
-function errorOutcome(value: unknown): ToolOutcome {
-  return { content: [{ type: "text", text: JSON.stringify(value) }], isError: true };
-}
+const FAILURE_NOTICES: Partial<Record<ProviderErrorKind, MessageKey>> = {
+  aborted: "notice.stopped",
+  auth: "notice.auth",
+  rate_limit: "notice.rateLimit",
+  overloaded: "notice.overloaded",
+  network: "notice.network",
+};
 
 export class Agent {
   private state: AgentState = { session: null, running: false, queue: [], pendingNow: [], restoredDraft: null };
   private readonly listeners = new Set<() => void>();
   private readonly waiters = new Map<string, (decision: Decision) => void>();
   private readonly blockItems = new Map<number, string>();
-  private openBlock: string | null = null;
+  private activeThinking: string | null = null;
   private abort: AbortController | null = null;
   private readonly serverCalls = new Set<string>();
   private stopRequested = false;
@@ -126,15 +120,17 @@ export class Agent {
     this.update({ session, queue: [], pendingNow: [] });
   }
 
-  async send(text: string, attachments: Attachment[], mentions: Mention[] = []): Promise<void> {
-    const message = await this.outgoing(text, attachments, mentions);
-    if (this.state.running) this.update({ queue: [...this.state.queue, message] });
-    else void this.run(() => this.turn(message));
+  send(text: string, attachments: Attachment[], mentions: Mention[] = []): Promise<void> {
+    return this.submit("queue", text, attachments, mentions);
   }
 
-  async sendNow(text: string, attachments: Attachment[], mentions: Mention[] = []): Promise<void> {
+  sendNow(text: string, attachments: Attachment[], mentions: Mention[] = []): Promise<void> {
+    return this.submit("pendingNow", text, attachments, mentions);
+  }
+
+  private async submit(list: "queue" | "pendingNow", text: string, attachments: Attachment[], mentions: Mention[]): Promise<void> {
     const message = await this.outgoing(text, attachments, mentions);
-    if (this.state.running) this.update({ pendingNow: [...this.state.pendingNow, message] });
+    if (this.state.running) this.update({ [list]: [...this.state[list], message] });
     else void this.run(() => this.turn(message));
   }
 
@@ -155,7 +151,7 @@ export class Agent {
     void this.run(() => this.loop());
   }
 
-  async contextParts(): Promise<{ system: string; environment: string | null; instructions: string | null; tools: ToolSpec[] }> {
+  async promptParts(): Promise<{ system: string; environment: string | null; instructions: string | null; tools: ToolSpec[] }> {
     const session = this.state.session;
     if (session) {
       return { system: session.systemPrompt, environment: session.baseEnvironment ? renderEnvironment(session.baseEnvironment) : null, instructions: session.baseInstructions, tools: session.tools };
@@ -165,46 +161,11 @@ export class Agent {
   }
 
   private systemPrompt(): string {
-    const { memoryEnabled, sessionReference, webAccess, rendering, scriptExecution } = this.env.preferences();
-    const connectors = this.env.tools().some((tool) => tool.connector);
-    return [SYSTEM_PROMPT, sessionReference && SESSIONS_PROMPT, this.skillsPrompt(), webAccess && WEB_PROMPT, rendering && RENDER_PROMPT, scriptExecution && SCRIPT_PROMPT, connectors && CONNECTORS_PROMPT, memoryEnabled && MEMORY_PROMPT]
-      .filter((part): part is string => typeof part === "string")
-      .map((part) => part.trim())
-      .join("\n\n");
-  }
-
-  private skillsPrompt(): string | false {
-    const skills = this.env.skills();
-    if (skills.length === 0) return false;
-    const runnable = this.env.preferences().scriptExecution;
-    const scripts = runnable
-      ? "Some skills include .js scripts in their scripts folder. Run them with run_skill_script, which executes them inside After Effects as one undo step; scripts in other languages, such as Python or shell scripts, cannot run here, so follow the instructions around them instead."
-      : "Script execution is turned off, so scripts inside skills cannot run in this conversation; use the skills as instructions only.";
-    const list = skills
-      .map((skill) => {
-        const names = skill.files.filter((file) => file.kind === "script").map((file) => file.path.slice("scripts/".length));
-        return `<skill name="${skill.name}"${names.length > 0 ? ` scripts="${names.join(", ")}"` : ""}>${skill.description}</skill>`;
-      })
-      .join("\n");
-    return SKILLS_PROMPT.replace("{scripts}", scripts).replace("{list}", list);
+    return buildSystemPrompt(this.env.preferences(), this.env.tools(), this.env.skills());
   }
 
   private toolSpecs(): ToolSpec[] {
-    const { memoryEnabled, sessionReference, webAccess, rendering, scriptExecution } = this.env.preferences();
-    const skills = this.env.skills();
-    const features: Record<ToolFeature, boolean> = {
-      sessions: sessionReference,
-      skills: skills.length > 0,
-      skillScripts: scriptExecution && skills.some(hasScripts),
-      web: webAccess,
-      render: rendering,
-      script: scriptExecution,
-    };
-    const specs: ToolSpec[] = this.env
-      .tools()
-      .filter((tool) => (memoryEnabled || tool.native !== "memory") && (!tool.feature || features[tool.feature]))
-      .map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...(tool.native ? { native: tool.native } : {}) }));
-    return webAccess ? [...specs, WEB_TOOLS] : specs;
+    return buildToolSpecs(this.env.preferences(), this.env.tools(), this.env.skills());
   }
 
   private anchored(itemId: string): { index: number; item: Extract<TranscriptItem, { kind: "user" }>; anchor: UserAnchor } | null {
@@ -260,7 +221,7 @@ export class Agent {
   }
 
   private userInput(message: OutgoingMessage): UserInput {
-    return { text: message.text, context: message.context?.text ?? null, attachments: renderAttachments(message.attachments), mentions: renderMentions(message.mentions) };
+    return { text: message.text, context: message.context, attachments: renderAttachments(message.attachments), mentions: renderMentions(message.mentions) };
   }
 
   private async run(start: () => Promise<void>): Promise<void> {
@@ -287,13 +248,12 @@ export class Agent {
     return { instructions: session.appliedInstructions, environment: session.appliedEnvironment };
   }
 
-  private async ensureSession(message: OutgoingMessage): Promise<SessionRecord> {
-    if (this.state.session) return this.state.session;
+  private async ensureSession(message: OutgoingMessage): Promise<void> {
+    if (this.state.session) return;
     const projectId = await this.env.projectId();
     const now = Date.now();
     const preferences = this.env.preferences();
     const instructions = this.env.instructions();
-    const tools = this.toolSpecs();
     const session: SessionRecord = {
       id: randomId(),
       projectId,
@@ -304,7 +264,7 @@ export class Agent {
       model: preferences.model,
       effort: preferences.effort,
       systemPrompt: this.systemPrompt(),
-      tools,
+      tools: this.toolSpecs(),
       baseInstructions: instructions,
       appliedInstructions: instructions,
       baseEnvironment: message.environment,
@@ -314,7 +274,6 @@ export class Agent {
       contextTokens: 0,
     };
     this.update({ session });
-    return session;
   }
 
   private async turn(message: OutgoingMessage): Promise<void> {
@@ -362,13 +321,13 @@ export class Agent {
       this.abort = new AbortController();
       this.blockItems.clear();
       const session = this.state.session!;
-      let outcome;
+      let outcome: TurnOutcome;
       try {
         outcome = await provider.runTurn(
           {
             apiKey,
             model,
-            effort: effectiveEffort(model, session.effort),
+            effort: effectiveEffort(model, preferences.effort),
             compactionTrigger: compactionTrigger(model, preferences.compactionRatio),
             system: session.systemPrompt,
             environment: session.baseEnvironment ? renderEnvironment(session.baseEnvironment) : null,
@@ -380,27 +339,23 @@ export class Agent {
           this.onEvent,
         );
       } catch (error) {
-        this.closeBlock();
+        this.endThinking();
         this.dropPreparingTools();
         this.reportFailure(error);
         this.persist();
         return;
       }
-      this.closeBlock();
+      this.endThinking();
       this.mutate((current) => {
         current.contextTokens = outcome.contextTokens;
       });
 
       if (outcome.stop === "refusal") {
-        this.dropPreparingTools();
-        this.notice("error", "notice.refusal", { category: outcome.refusalCategory ?? "unspecified" });
-        this.persist();
+        this.discardTurn("notice.refusal", { category: outcome.refusalCategory ?? "unspecified" });
         return;
       }
       if (outcome.stop === "max_tokens" && outcome.toolCalls.length > 0) {
-        this.dropPreparingTools();
-        this.notice("error", "notice.maxTokens");
-        this.persist();
+        this.discardTurn("notice.maxTokens");
         return;
       }
       this.mutate((current) => current.history.push(outcome.entry));
@@ -420,74 +375,68 @@ export class Agent {
         this.pushUser(followUp);
       }
       this.mutate((current) => current.history.push(provider.toolResults(results, followUp ? this.userInput(followUp) : null)));
+      if (this.stopRequested) this.notice("info", "notice.stopped");
       this.persist();
-      if (this.stopRequested) {
-        this.notice("info", "notice.stopped");
-        this.persist();
-        return;
-      }
+      if (this.stopRequested) return;
     }
+  }
+
+  private discardTurn(key: MessageKey, vars?: Record<string, string>): void {
+    this.dropPreparingTools();
+    this.notice("error", key, vars);
+    this.persist();
   }
 
   private async runTools(calls: ToolCall[]): Promise<ToolResultInput[]> {
     const results: ToolResultInput[] = [];
-    for (const call of calls) {
-      const tool = this.env.tools().find((entry) => entry.name === call.name);
-      const itemId = this.toolItemFor(call);
-      if (!tool) {
-        this.patchTool(itemId, { status: "failed", summary: call.name });
-        results.push({ callId: call.id, ...errorOutcome({ code: "unknown_tool", message: `There is no tool named ${call.name}.` }) });
-        continue;
-      }
-      const described = await this.env.describeTool(call.name, call.input).catch(() => ({ summary: call.name, changes: [] as string[] }));
-      this.patchTool(itemId, { access: tool.access, input: call.input, summary: described.summary, changes: described.changes });
-
-      if (this.stopRequested) {
-        this.patchTool(itemId, { status: "interrupted" });
-        results.push({ callId: call.id, ...errorOutcome({ interrupted: INTERRUPTED }) });
-        continue;
-      }
-
-      if (tool.access === "interaction") {
-        this.patchTool(itemId, { status: "awaiting_answer", questions: readQuestions(call.input) });
-        const decision = await this.waitFor(call.id);
-        if (decision.kind !== "answered") {
-          this.patchTool(itemId, { status: "interrupted" });
-          results.push({ callId: call.id, ...errorOutcome({ interrupted: INTERRUPTED }) });
-          continue;
-        }
-        this.patchTool(itemId, { status: "done", answers: decision.answers });
-        results.push({ callId: call.id, content: [{ type: "text", text: JSON.stringify({ answers: decision.answers }) }], isError: false });
-        continue;
-      }
-
-      if (tool.access === "write" && this.env.preferences().permissionMode === "ask") {
-        this.patchTool(itemId, { status: "awaiting_approval" });
-        const decision = await this.waitFor(call.id);
-        if (decision.kind === "rejected") {
-          this.patchTool(itemId, { status: "rejected", rejection: decision.reason || null });
-          results.push({ callId: call.id, ...errorOutcome({ rejected: "The person rejected this change. Nothing was applied.", ...(decision.reason ? { reason: decision.reason } : {}) }) });
-          continue;
-        }
-        if (decision.kind === "interrupted") {
-          this.patchTool(itemId, { status: "interrupted" });
-          results.push({ callId: call.id, ...errorOutcome({ interrupted: INTERRUPTED }) });
-          continue;
-        }
-      }
-
-      this.patchTool(itemId, { status: "running" });
-      let outcome: ToolOutcome;
-      try {
-        outcome = await this.env.runTool(call.name, call.input);
-        if (tool.stage && !outcome.isError) outcome = await this.env.runStage(tool.stage, call.input, outcome);
-      } catch (error) {
-        outcome = errorOutcome({ code: "host_error", message: error instanceof Error ? error.message : String(error) });
-      }
-      this.patchTool(itemId, { status: outcome.isError ? "failed" : "done", output: textOf(outcome), image: imageOf(outcome) });
-      results.push({ callId: call.id, content: outcome.content, isError: outcome.isError });
-    }
+    for (const call of calls) results.push({ callId: call.id, ...(await this.runCall(call)) });
     return results;
+  }
+
+  private async runCall(call: ToolCall): Promise<ToolOutcome> {
+    const tool = this.env.tools().find((entry) => entry.name === call.name);
+    const itemId = this.toolItemFor(call);
+    if (!tool) {
+      this.patchTool(itemId, { status: "failed", summary: call.name });
+      return jsonError({ code: "unknown_tool", message: `There is no tool named ${call.name}.` });
+    }
+    const described = await this.env.describeTool(call.name, call.input).catch(() => ({ summary: call.name, changes: [] as string[] }));
+    this.patchTool(itemId, { access: tool.access, connector: tool.connector, input: call.input, summary: described.summary, changes: described.changes });
+    if (this.stopRequested) return this.interrupt(itemId);
+
+    if (tool.access === "interaction") {
+      this.patchTool(itemId, { status: "awaiting_answer", questions: readQuestions(call.input) });
+      const decision = await this.waitFor(call.id);
+      if (decision.kind !== "answered") return this.interrupt(itemId);
+      this.patchTool(itemId, { status: "done", answers: decision.answers });
+      return jsonResult({ answers: decision.answers });
+    }
+
+    if (tool.access === "write" && this.env.preferences().permissionMode === "ask") {
+      this.patchTool(itemId, { status: "awaiting_approval" });
+      const decision = await this.waitFor(call.id);
+      if (decision.kind === "interrupted") return this.interrupt(itemId);
+      if (decision.kind === "rejected") {
+        this.patchTool(itemId, { status: "rejected", rejection: decision.reason || null });
+        return jsonError({ rejected: "The person rejected this change. Nothing was applied.", ...(decision.reason ? { reason: decision.reason } : {}) });
+      }
+    }
+
+    this.patchTool(itemId, { status: "running" });
+    let outcome: ToolOutcome;
+    try {
+      outcome = await this.env.runTool(call.name, call.input);
+      if (tool.stage && !outcome.isError) outcome = await this.env.runStage(tool.stage, call.input, outcome);
+    } catch (error) {
+      outcome = jsonError({ code: "host_error", message: errorMessage(error) });
+    }
+    this.patchTool(itemId, { status: outcome.isError ? "failed" : "done", output: textOf(outcome), image: imageOf(outcome) });
+    return outcome;
+  }
+
+  private interrupt(itemId: string): ToolOutcome {
+    this.patchTool(itemId, { status: "interrupted" });
+    return jsonError({ interrupted: INTERRUPTED });
   }
 
   private waitFor(callId: string): Promise<Decision> {
@@ -505,24 +454,22 @@ export class Agent {
       case "thinking_delta":
       case "text_delta": {
         const id = this.blockItems.get(event.block);
-        if (id) this.patchItem(id, (item) => ("text" in item && item.kind !== "user" ? { ...item, text: item.text + event.text } : item), true);
+        if (id) this.patchItem(id, (item) => (item.kind === "thinking" || item.kind === "text" ? { ...item, text: item.text + event.text } : item), true);
         break;
       }
       case "tool_call":
         this.openItem(event.block, this.newToolItem(event.id, event.name));
-        this.closeBlock();
         break;
       case "server_tool_call":
         this.serverCalls.add(event.id);
         this.openItem(event.block, this.newToolItem(event.id, event.name));
-        this.closeBlock();
         break;
       case "server_tool_input":
         this.describeServerTool(event.id, event.input);
         break;
       case "server_tool_result": {
-        const id = this.toolItemByCall(event.id);
-        if (id) this.patchTool(id, { status: event.failed ? "failed" : "done", output: event.output });
+        const item = this.toolItem(event.id);
+        if (item) this.patchTool(item.id, { status: event.failed ? "failed" : "done", output: event.output });
         this.serverCalls.delete(event.id);
         break;
       }
@@ -556,29 +503,28 @@ export class Agent {
 
   private settleServerCalls(): void {
     for (const callId of this.serverCalls) {
-      const id = this.toolItemByCall(callId);
-      if (id) this.patchTool(id, { status: "done" });
+      const item = this.toolItem(callId);
+      if (item) this.patchTool(item.id, { status: "done" });
     }
     this.serverCalls.clear();
   }
 
-  private toolItemByCall(callId: string): string | null {
-    return this.state.session?.transcript.find((item) => item.kind === "tool" && item.callId === callId)?.id ?? null;
+  private toolItem(callId: string): ToolItem | undefined {
+    return this.state.session?.transcript.find((item): item is ToolItem => item.kind === "tool" && item.callId === callId);
   }
 
   private describeServerTool(callId: string, input: Record<string, unknown>): void {
-    const id = this.toolItemByCall(callId);
-    if (!id) return;
-    this.patchTool(id, { input });
-    const item = this.state.session!.transcript.find((entry) => entry.id === id) as ToolItem;
+    const item = this.toolItem(callId);
+    if (!item) return;
+    this.patchTool(item.id, { input });
     void this.env
       .describeTool(item.name, input)
       .catch(() => ({ summary: item.name }))
-      .then(({ summary }) => this.patchTool(id, { summary }));
+      .then(({ summary }) => this.patchTool(item.id, { summary }));
   }
 
   private toolItemFor(call: ToolCall): string {
-    const existing = this.state.session?.transcript.find((item) => item.kind === "tool" && item.callId === call.id);
+    const existing = this.toolItem(call.id);
     if (existing) return existing.id;
     const item = this.newToolItem(call.id, call.name);
     this.mutate((session) => session.transcript.push(item));
@@ -586,15 +532,15 @@ export class Agent {
   }
 
   private openItem(block: number, item: TranscriptItem): void {
-    this.closeBlock();
+    this.endThinking();
     this.blockItems.set(block, item.id);
     this.mutate((session) => session.transcript.push(item));
-    if (item.kind === "thinking") this.openBlock = item.id;
+    if (item.kind === "thinking") this.activeThinking = item.id;
   }
 
-  private closeBlock(): void {
-    const id = this.openBlock;
-    this.openBlock = null;
+  private endThinking(): void {
+    const id = this.activeThinking;
+    this.activeThinking = null;
     if (id) this.patchItem(id, (item) => (item.kind === "thinking" && item.endedAt === null ? { ...item, endedAt: Date.now() } : item));
   }
 
@@ -606,7 +552,7 @@ export class Agent {
   }
 
   private pushUser(message: OutgoingMessage): void {
-    this.mutate((session) => session.transcript.push({ kind: "user", id: message.id, text: message.text, chips: message.context?.chips ?? null, attachments: message.attachments, mentions: message.mentions }));
+    this.mutate((session) => session.transcript.push({ kind: "user", id: message.id, text: message.text, attachments: message.attachments, mentions: message.mentions }));
   }
 
   private notice(tone: "info" | "error", key: MessageKey, vars: Record<string, string> = {}): void {
@@ -615,22 +561,15 @@ export class Agent {
 
   private reportFailure(error: unknown): void {
     if (!(error instanceof ProviderError)) {
-      this.notice("error", "notice.error", { message: error instanceof Error ? error.message : String(error) });
+      this.notice("error", "notice.error", { message: errorMessage(error) });
       return;
     }
-    const keys: Record<string, MessageKey> = {
-      aborted: "notice.stopped",
-      auth: "notice.auth",
-      rate_limit: "notice.rateLimit",
-      overloaded: "notice.overloaded",
-      network: "notice.network",
-    };
-    const key = keys[error.kind];
+    const key = FAILURE_NOTICES[error.kind];
     if (key) this.notice(error.kind === "aborted" ? "info" : "error", key);
     else this.notice("error", "notice.error", { message: error.message });
   }
 
-  private patchTool(id: string, patch: Partial<Omit<ToolItem, "kind" | "id">> & { status?: ToolStatus }): void {
+  private patchTool(id: string, patch: Partial<Omit<ToolItem, "kind" | "id">>): void {
     this.patchItem(id, (item) => (item.kind === "tool" ? { ...item, ...patch } : item));
   }
 
@@ -660,7 +599,7 @@ export class Agent {
     if (!session || session.history.length === 0) return;
     this.saving = this.saving
       .then(() => this.env.saveSession(session))
-      .catch((error: unknown) => this.notice("error", "notice.saveFailed", { message: error instanceof Error ? error.message : String(error) }));
+      .catch((error: unknown) => this.notice("error", "notice.saveFailed", { message: errorMessage(error) }));
   }
 
   private update(patch: Partial<AgentState>): void {

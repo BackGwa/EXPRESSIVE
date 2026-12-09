@@ -16,6 +16,8 @@ declare module "aftereffects" {
   interface Font {
     postScriptName: string;
     familyName: string;
+    nativeFamilyName: string;
+    nativeStyleName: string;
     styleName: string;
     fullName: string;
     hasGlyphsFor(text: string): boolean;
@@ -147,6 +149,7 @@ declare module "aftereffects" {
     readonly isEffect: boolean;
     readonly isMask: boolean;
     readonly elided: boolean;
+    readonly isModified: boolean;
     selected: boolean;
     remove(): void;
     moveTo(newIndex: number): void;
@@ -169,6 +172,7 @@ declare module "aftereffects" {
     readonly value: unknown;
     readonly numKeys: number;
     readonly selectedKeys: number[];
+    readonly dimensionsSeparated?: boolean;
     readonly isSpatial: boolean;
     readonly canVaryOverTime: boolean;
     readonly canSetExpression: boolean;
@@ -280,7 +284,6 @@ declare module "aftereffects" {
     characterRange(start: number, end: number): CharacterRange;
     paragraphRange(start: number, end?: number): { characterRange(): CharacterRange };
     readonly paragraphCount: number;
-    justification: number;
     spaceBefore: number;
     spaceAfter: number;
     firstLineIndent: number;

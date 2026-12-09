@@ -1,3 +1,5 @@
+import { round } from "./round";
+
 interface Region {
   x: number;
   y: number;
@@ -9,8 +11,8 @@ function hex(rgb: number[]): string {
   return `#${rgb.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
 }
 
-function describe(rgb: number[]): Record<string, unknown> {
-  return { hex: hex(rgb), rgb: rgb.map((value) => Math.round((value / 255) * 1000) / 1000) };
+export function describe(rgb: number[]): Record<string, unknown> {
+  return { hex: hex(rgb), rgb: rgb.map((value) => round(value / 255)) };
 }
 
 export async function loadPixels(base64: string): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
@@ -59,7 +61,7 @@ function palette(data: Uint8ClampedArray, size: number): Array<Record<string, un
   return [...buckets.values()]
     .sort((a, b) => b.count - a.count)
     .slice(0, size)
-    .map((bucket) => ({ ...describe(bucket.sum.map((value) => value / bucket.count)), share: Math.round((bucket.count / total) * 1000) / 1000 }));
+    .map((bucket) => ({ ...describe(bucket.sum.map((value) => value / bucket.count)), share: round(bucket.count / total) }));
 }
 
 export async function sampleImageColors(prepared: Record<string, unknown>, input: Record<string, unknown>): Promise<Record<string, unknown>> {

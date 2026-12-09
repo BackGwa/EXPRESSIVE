@@ -14,6 +14,13 @@ class Utf8Encoder {
   }
 }
 
+function sequenceLength(first: number): number {
+  if (first >= 0xf0) return 4;
+  if (first >= 0xe0) return 3;
+  if (first >= 0xc0) return 2;
+  return 1;
+}
+
 class Utf8Decoder {
   readonly encoding = "utf-8";
   private pending: number[] = [];
@@ -26,7 +33,7 @@ class Utf8Decoder {
     let i = 0;
     while (i < bytes.length) {
       const first = bytes[i]!;
-      const length = first < 0x80 ? 1 : first >= 0xf0 ? 4 : first >= 0xe0 ? 3 : first >= 0xc0 ? 2 : 1;
+      const length = sequenceLength(first);
       if (i + length > bytes.length) {
         if (options?.stream) {
           this.pending = bytes.slice(i);

@@ -11,13 +11,13 @@ export function round(value: number, digits = 4): number {
   return Math.round(value * factor) / factor;
 }
 
-function describeTime(seconds: number, frameRate: number): TimeInfo {
-  const frame = Math.round(seconds * frameRate);
-  return { seconds: round(seconds), frame, timecode: timecode(frame, frameRate) };
+export function compTime(comp: CompItem, seconds: number): TimeInfo {
+  const frame = Math.round((seconds + comp.displayStartTime) * comp.frameRate);
+  return { seconds: round(seconds), frame, timecode: timecode(frame, comp.frameRate) };
 }
 
-export function compTime(comp: CompItem, seconds: number): TimeInfo {
-  return describeTime(seconds, comp.frameRate);
+export function halfFrame(comp: CompItem): number {
+  return 0.5 / comp.frameRate;
 }
 
 function timecode(totalFrames: number, frameRate: number): string {

@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { MessageKey } from "../../i18n";
-import type { ModelOption } from "../../providers/provider";
-import type { Effort } from "../../providers/provider";
-import { effectiveEffort } from "../../shared/settings";
+import type { Effort, ModelOption } from "../../providers/provider";
+import { effectiveEffort, selectedModel } from "../../shared/settings";
 import { Icon } from "./icons";
 import { usePresence } from "./presence";
 import { Pressable } from "./Pressable";
@@ -44,9 +42,9 @@ export function ModelMenu() {
   const [sub, setSub] = useState<{ name: Submenu; rect: DOMRect } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const menu = usePresence(open);
-  const model = app.models.find((option) => option.id === app.settings.model) ?? null;
+  const model = selectedModel(app.models, app.settings);
   const { primary, more } = splitModels(app.models);
-  const effortLabel = (effort: Effort) => t(`effort.${effort}` as MessageKey);
+  const effortLabel = (effort: Effort) => t(`effort.${effort}`);
   const currentEffort = effectiveEffort(model, app.settings.effort);
 
   useEffect(() => {
@@ -90,7 +88,6 @@ export function ModelMenu() {
       </Pressable>
     </div>
   );
-  const showEffort = model !== null && model.efforts.length > 0;
 
   return (
     <div ref={root} className="dropdown">
@@ -102,8 +99,8 @@ export function ModelMenu() {
       {menu.mounted && (
         <div className={`dropdown-menu dropdown-up model-menu${menu.visible ? " is-open" : ""}`}>
           {primary.map((option) => modelRow(option, true))}
-          {(showEffort || more.length > 0) && <div className="dropdown-separator" />}
-          {showEffort && currentEffort && subRow("effort", t("ui.effort"), effortLabel(currentEffort))}
+          {(currentEffort || more.length > 0) && <div className="dropdown-separator" />}
+          {currentEffort && subRow("effort", t("ui.effort"), effortLabel(currentEffort))}
           {more.length > 0 && subRow("more", t("ui.moreModels"))}
         </div>
       )}

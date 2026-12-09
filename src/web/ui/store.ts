@@ -1,7 +1,7 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { AgentState } from "../../agent/agent";
 import type { AppState, Controller } from "../controller";
-import type { Translate } from "../../i18n";
+import { translator, type Translate } from "../../i18n";
 
 export const ControllerContext = createContext<Controller | null>(null);
 
@@ -23,6 +23,6 @@ export function useAgentState(): AgentState {
 
 export function useT(): Translate {
   const controller = useController();
-  useAppState();
-  return controller.translate();
+  const language = useSyncExternalStore(controller.subscribe, () => controller.getState().language);
+  return useMemo(() => translator(language), [language]);
 }

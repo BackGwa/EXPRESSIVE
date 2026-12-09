@@ -1,23 +1,35 @@
-import type { ToolOutcome, ToolStage } from "../../tools/types";
+import { jsonError, jsonResult, type ToolOutcome, type ToolStage } from "../../tools/types";
+import { findEmptyAreas } from "./areas";
 import { analyzeAudioFile } from "./audio";
 import { sampleImageColors } from "./colors";
 import { compareImages } from "./compare";
+import { analyzeSongFile } from "./song";
+import { errorMessage } from "../../util/error";
 
-function preparedJson(prepared: ToolOutcome): Record<string, unknown> {
-  const text = prepared.content.find((part) => part.type === "text");
-  return text && text.type === "text" ? (JSON.parse(text.text) as Record<string, unknown>) : {};
+function parsePrepared(outcome: ToolOutcome): Record<string, unknown> {
+  const text = outcome.content.find((part) => part.type === "text");
+  return text ? (JSON.parse(text.text) as Record<string, unknown>) : {};
 }
 
-export async function runStage(stage: ToolStage, input: Record<string, unknown>, prepared: ToolOutcome): Promise<ToolOutcome> {
+async function analyze(stage: ToolStage, input: Record<string, unknown>, prepared: Record<string, unknown>): Promise<ToolOutcome> {
+  switch (stage) {
+    case "compare":
+      return compareImages(prepared, input);
+    case "audio":
+      return jsonResult({ file: prepared.file, layer_start_time: prepared.layer_start_time, ...(await analyzeAudioFile(String(prepared.url), input)) });
+    case "song":
+      return jsonResult({ file: prepared.file, layer_start_time: prepared.layer_start_time, ...(await analyzeSongFile(String(prepared.url), input)) });
+    case "colors":
+      return jsonResult(await sampleImageColors(prepared, input));
+    case "areas":
+      return jsonResult(await findEmptyAreas(prepared, input));
+  }
+}
+
+export async function runStage(stage: ToolStage, input: Record<string, unknown>, outcome: ToolOutcome): Promise<ToolOutcome> {
   try {
-    const data = preparedJson(prepared);
-    if (stage === "compare") return await compareImages(data, input);
-    const result =
-      stage === "audio"
-        ? { file: data.file, layer_start_time: data.layer_start_time, ...(await analyzeAudioFile(String(data.url), input)) }
-        : await sampleImageColors(data, input);
-    return { content: [{ type: "text", text: JSON.stringify(result) }], isError: false };
+    return await analyze(stage, input, parsePrepared(outcome));
   } catch (error) {
-    return { content: [{ type: "text", text: JSON.stringify({ code: `${stage}_analysis_failed`, message: error instanceof Error ? error.message : String(error) }) }], isError: true };
+    return jsonError({ code: `${stage}_analysis_failed`, message: errorMessage(error) });
   }
 }

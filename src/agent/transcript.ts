@@ -3,12 +3,6 @@ import type { EnvironmentValues } from "../shared/protocol";
 import type { Answer, Question } from "../tools/ask-user";
 import type { ToolAccess } from "../tools/types";
 
-export interface ContextChips {
-  comp: string | null;
-  layers: string[];
-  time: string | null;
-}
-
 export interface Attachment {
   name: string;
   path: string;
@@ -36,7 +30,7 @@ export interface UserAnchor {
 export type ToolStatus = "preparing" | "awaiting_approval" | "awaiting_answer" | "running" | "done" | "failed" | "rejected" | "interrupted";
 
 export type TranscriptItem =
-  | { kind: "user"; id: string; text: string; chips: ContextChips | null; attachments: Attachment[]; mentions: Mention[]; anchor?: UserAnchor }
+  | { kind: "user"; id: string; text: string; attachments: Attachment[]; mentions: Mention[]; anchor?: UserAnchor }
   | { kind: "thinking"; id: string; text: string; startedAt: number; endedAt: number | null }
   | { kind: "text"; id: string; text: string }
   | {
@@ -45,6 +39,7 @@ export type TranscriptItem =
       callId: string;
       name: string;
       access: ToolAccess;
+      connector?: string;
       status: ToolStatus;
       summary: string;
       changes: string[];

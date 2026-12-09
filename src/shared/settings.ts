@@ -68,9 +68,15 @@ export function compactionTrigger(model: ModelOption | null | undefined, ratio: 
   return Math.max(MINIMUM_TRIGGER, Math.floor(model.contextWindow * ratio));
 }
 
+export function selectedModel(models: ModelOption[], settings: Settings): ModelOption | undefined {
+  return models.find((option) => option.id === settings.model);
+}
+
 export function effectiveEffort(model: ModelOption | null | undefined, preferred: Effort): Effort | null {
   if (!model || model.efforts.length === 0) return null;
   if (model.efforts.includes(preferred)) return preferred;
   const target = EFFORTS.indexOf(preferred);
-  return [...model.efforts].sort((a, b) => Math.abs(EFFORTS.indexOf(a) - target) - Math.abs(EFFORTS.indexOf(b) - target) || EFFORTS.indexOf(a) - EFFORTS.indexOf(b))[0]!;
+  const distance = (effort: Effort) => Math.abs(EFFORTS.indexOf(effort) - target);
+  const supported = EFFORTS.filter((effort) => model.efforts.includes(effort));
+  return supported.reduce((nearest, effort) => (distance(effort) < distance(nearest) ? effort : nearest));
 }

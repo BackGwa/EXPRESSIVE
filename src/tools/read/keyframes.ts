@@ -1,7 +1,8 @@
+import type { KeyframeEase } from "aftereffects";
 import { ae, enumName } from "../../ae/host";
 import { pathOf, resolveProperty, targetComp } from "../../ae/paths";
 import { toJson } from "../../ae/values";
-import { compTime, round } from "../../ae/time";
+import { compTime, halfFrame, round } from "../../ae/time";
 import description from "../../prompts/tools/get_keyframes.md";
 import { propertyLabel } from "../describe";
 import { optNum, path } from "../input";
@@ -35,8 +36,11 @@ export const getKeyframes: ToolDefinition = {
       const target = readTarget(input);
       const prop = resolveProperty(target, path(input));
       const comp = targetComp(target);
-      const from = optNum(input, "from") ?? -Infinity;
-      const to = optNum(input, "to") ?? Infinity;
+      const tolerance = halfFrame(comp);
+      const from = (optNum(input, "from") ?? -Infinity) - tolerance;
+      const to = (optNum(input, "to") ?? Infinity) + tolerance;
+      const selected = new Set(prop.selectedKeys);
+      const describeEase = (ease: KeyframeEase) => ({ speed: round(ease.speed), influence: round(ease.influence) });
       const keys: Record<string, unknown>[] = [];
       for (let index = 1; index <= prop.numKeys; index++) {
         const time = prop.keyTime(index);
@@ -47,8 +51,8 @@ export const getKeyframes: ToolDefinition = {
           value: toJson(prop, prop.keyValue(index)),
           interpolation: { in: interpolationName(prop.keyInInterpolationType(index)), out: interpolationName(prop.keyOutInterpolationType(index)) },
           ease: {
-            in: prop.keyInTemporalEase(index).map((ease) => ({ speed: round(ease.speed), influence: round(ease.influence) })),
-            out: prop.keyOutTemporalEase(index).map((ease) => ({ speed: round(ease.speed), influence: round(ease.influence) })),
+            in: prop.keyInTemporalEase(index).map(describeEase),
+            out: prop.keyOutTemporalEase(index).map(describeEase),
           },
         };
         if (prop.isSpatial) {
@@ -56,8 +60,9 @@ export const getKeyframes: ToolDefinition = {
           if (prop.keyRoving(index)) key.roving = true;
         }
         if (prop.keyTemporalContinuous(index)) key.continuous = true;
-        if (prop.keyLabel(index)) key.label = prop.keyLabel(index);
-        if (prop.selectedKeys.includes(index)) key.selected = true;
+        const label = prop.keyLabel(index);
+        if (label) key.label = label;
+        if (selected.has(index)) key.selected = true;
         keys.push(key);
       }
       return { path: pathOf(prop), name: prop.name, keyframe_count: prop.numKeys, keys };

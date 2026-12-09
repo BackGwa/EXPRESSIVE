@@ -51,11 +51,11 @@ export function Drawer({ visible }: { visible: boolean }) {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SessionSearchResult[] | null>(null);
-  const searchBox = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const searchRequest = useRef(0);
 
   useEffect(() => {
-    if (searching) searchBox.current?.querySelector("input")?.focus();
+    if (searching) searchInput.current?.focus();
   }, [searching]);
 
   useEffect(() => {
@@ -65,7 +65,9 @@ export function Drawer({ visible }: { visible: boolean }) {
       return;
     }
     const timer = window.setTimeout(() => {
-      void controller.searchSessions(query).then((found) => request === searchRequest.current && setResults(found));
+      void controller.searchSessions(query).then((found) => {
+        if (request === searchRequest.current) setResults(found);
+      });
     }, SEARCH_DELAY);
     return () => window.clearTimeout(timer);
   }, [query]);
@@ -96,9 +98,10 @@ export function Drawer({ visible }: { visible: boolean }) {
           <span>{t("ui.newChat")}</span>
         </Pressable>
         {searching ? (
-          <div ref={searchBox} className="drawer-search">
+          <div className="drawer-search">
             <Icon name="search" size={14} />
             <Field
+              inputRef={searchInput}
               className="drawer-search-field"
               value={query}
               onChange={setQuery}

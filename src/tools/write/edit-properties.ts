@@ -1,35 +1,41 @@
 import type { KeyframeEase, Property, TextDocument } from "aftereffects";
 import { ae, enumValue } from "../../ae/host";
 import { isGroup, isProperty, pathOf, targetComp } from "../../ae/paths";
-import { CHARACTER_RANGE_FIELDS, fromJson, toJson, valueType } from "../../ae/values";
-import { round } from "../../ae/time";
+import { applyCharacterStyle, fromJson, toJson, valueType } from "../../ae/values";
+import { halfFrame, round } from "../../ae/time";
 import description from "../../prompts/tools/edit_properties.md";
 import { runOperations, type Operation, type Scope } from "../batch";
 import { formatValue, propertyLabel } from "../describe";
 import { ToolError } from "../errors";
-import { bool, has, list, num, obj, optBool, optNum, optStr, str, type Input } from "../input";
+import { bool, has, list, num, numbers, obj, optBool, optNum, optStr, str, type Input } from "../input";
 import type { ToolDefinition } from "../types";
 
 const TEXT_DOCUMENT_PATH = ["ADBE Text Properties", "ADBE Text Document"];
 
-const frameRates = new WeakMap<Property, number>();
-
-function property(op: Input, scope: Scope): Property {
-  const { target, node } = scope.node(op);
-  if (!isProperty(node)) throw new ToolError("not_a_property", `"${node.name}" is a group; extend the path to a property inside it.`);
-  frameRates.set(node, targetComp(target).frameRate);
-  return node;
+interface KeyedProperty {
+  prop: Property;
+  tolerance: number;
 }
 
-function keyIndexAt(prop: Property, time: number): number | null {
+function keyedProperty(op: Input, scope: Scope): KeyedProperty {
+  const { target, node } = scope.node(op);
+  if (!isProperty(node)) throw new ToolError("not_a_property", `"${node.name}" is a group; extend the path to a property inside it.`);
+  return { prop: node, tolerance: halfFrame(targetComp(target)) };
+}
+
+function property(op: Input, scope: Scope): Property {
+  return keyedProperty(op, scope).prop;
+}
+
+function keyIndexAt({ prop, tolerance }: KeyedProperty, time: number): number | null {
   if (prop.numKeys === 0) return null;
   const index = prop.nearestKeyIndex(time);
-  const tolerance = 0.5 / Math.max(frameRates.get(prop) ?? 30, 1);
   return Math.abs(prop.keyTime(index) - time) <= tolerance ? index : null;
 }
 
-function requireKeyAt(prop: Property, time: number): number {
-  const index = keyIndexAt(prop, time);
+function requireKeyAt(keyed: KeyedProperty, time: number): number {
+  const { prop } = keyed;
+  const index = keyIndexAt(keyed, time);
   if (index === null) {
     throw new ToolError("keyframe_not_found", `"${prop.name}" has no keyframe at ${time}s.`, "Call get_keyframes to see the exact keyframe times.");
   }
@@ -66,7 +72,11 @@ function applyKeyOptions(prop: Property, index: number, options: Input): void {
   }
   if (has(options, "spatial_tangents")) {
     const tangents = obj(options, "spatial_tangents");
-    prop.setSpatialTangentsAtKey(index, tangents.in as number[], (tangents.out ?? tangents.in) as number[]);
+    const currentIn = prop.keyInSpatialTangent(index);
+    const currentOut = prop.keyOutSpatialTangent(index);
+    const inTangent = has(tangents, "in") ? currentIn.map((_, axis) => numbers(tangents, "in")[axis] ?? 0) : currentIn;
+    const outTangent = has(tangents, "out") ? currentOut.map((_, axis) => numbers(tangents, "out")[axis] ?? 0) : currentOut;
+    prop.setSpatialTangentsAtKey(index, inTangent, outTangent);
   }
   const roving = optBool(options, "roving");
   if (roving !== undefined) prop.setRovingAtKey(index, roving);
@@ -82,31 +92,38 @@ function checkKeyOptions(options: Input): void {
     interpolationType(interpolation.in, "interpolation.in");
     if (interpolation.out !== undefined) interpolationType(interpolation.out, "interpolation.out");
   }
+  if (has(options, "spatial_tangents")) {
+    const tangents = obj(options, "spatial_tangents");
+    if (!has(tangents, "in") && !has(tangents, "out")) throw new ToolError("invalid_input", `"spatial_tangents" needs "in", "out" or both.`);
+    if (has(tangents, "in")) numbers(tangents, "in");
+    if (has(tangents, "out")) numbers(tangents, "out");
+  }
   if (has(options, "ease")) obj(options, "ease");
   optBool(options, "roving");
   optBool(options, "continuous");
   optNum(options, "label");
 }
 
-function writeKey(prop: Property, time: number, value: unknown): number {
+function writeKey(keyed: KeyedProperty, time: number, value: unknown): number {
+  const { prop } = keyed;
   if (valueType(prop) === "marker") {
-    const index = keyIndexAt(prop, time) ?? prop.addKey(time);
+    const index = keyIndexAt(keyed, time) ?? prop.addKey(time);
     prop.setValueAtKey(index, fromJson(prop, value, prop.keyValue(index)));
     return index;
   }
   prop.setValueAtTime(time, fromJson(prop, value, prop.valueAtTime(time, true)));
-  return requireKeyAt(prop, time);
+  return requireKeyAt(keyed, time);
 }
 
 const setValue: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     if (op.value === undefined) throw new ToolError("invalid_input", `"value" is required.`);
     optNum(op, "time");
   },
   run(op, scope) {
-    const prop = property(op, scope);
+    const keyed = keyedProperty(op, scope);
+    const { prop } = keyed;
     const time = optNum(op, "time");
     if (time === undefined) {
       if (prop.numKeys > 0) {
@@ -115,15 +132,14 @@ const setValue: Operation = {
       prop.setValue(fromJson(prop, op.value, prop.value));
       return { path: pathOf(prop), value: toJson(prop, prop.value) };
     }
-    writeKey(prop, time, op.value);
+    writeKey(keyed, time, op.value);
     return { path: pathOf(prop), time: round(time), value: toJson(prop, prop.valueAtTime(time, true)) };
   },
 };
 
 const addKeyframes: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     const keys = list(op, "keys") as Input[];
     if (keys.length === 0) throw new ToolError("invalid_input", `"keys" is empty.`);
     for (const key of keys) {
@@ -133,33 +149,36 @@ const addKeyframes: Operation = {
     }
   },
   run(op, scope) {
-    const prop = property(op, scope);
+    const keyed = keyedProperty(op, scope);
+    const { prop } = keyed;
     if (!prop.canVaryOverTime) throw new ToolError("not_animatable", `"${prop.name}" cannot be animated.`);
     const keys = list(op, "keys") as Input[];
     const written = keys.map((key) => {
       const time = num(key, "time");
-      writeKey(prop, time, key.value);
+      writeKey(keyed, time, key.value);
       return time;
     });
-    for (const [position, key] of keys.entries()) applyKeyOptions(prop, requireKeyAt(prop, written[position]!), key);
+    for (const [position, key] of keys.entries()) applyKeyOptions(prop, requireKeyAt(keyed, written[position]!), key);
     return { path: pathOf(prop), keyframe_count: prop.numKeys, times: written.map((time) => round(time)) };
   },
 };
 
+const KEYFRAME_FIELDS = ["value", "interpolation", "ease", "spatial_tangents", "roving", "continuous", "label"];
+
 const setKeyframe: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     num(op, "time");
     checkKeyOptions(op);
-    if (has(op, "value") === false && !has(op, "interpolation") && !has(op, "ease") && !has(op, "spatial_tangents") && !has(op, "roving") && !has(op, "continuous") && !has(op, "label")) {
+    if (!KEYFRAME_FIELDS.some((field) => has(op, field))) {
       throw new ToolError("invalid_input", "Give at least one of value, interpolation, ease, spatial_tangents, roving, continuous or label.");
     }
   },
   run(op, scope) {
-    const prop = property(op, scope);
+    const keyed = keyedProperty(op, scope);
+    const { prop } = keyed;
     const time = num(op, "time");
-    const index = requireKeyAt(prop, time);
+    const index = requireKeyAt(keyed, time);
     if (op.value !== undefined) prop.setValueAtKey(index, fromJson(prop, op.value, prop.keyValue(index)));
     applyKeyOptions(prop, index, op);
     return { path: pathOf(prop), time: round(prop.keyTime(index)) };
@@ -168,18 +187,18 @@ const setKeyframe: Operation = {
 
 const removeKeyframes: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     if (op.all !== true) {
       const times = list(op, "times");
       if (!times.every((time) => typeof time === "number")) throw new ToolError("invalid_input", `"times" must be an array of seconds, or set "all": true.`);
     }
   },
   run(op, scope) {
-    const prop = property(op, scope);
+    const keyed = keyedProperty(op, scope);
+    const { prop } = keyed;
     const indices = op.all === true
       ? Array.from({ length: prop.numKeys }, (_, i) => i + 1)
-      : (list(op, "times") as number[]).map((time) => requireKeyAt(prop, time));
+      : (list(op, "times") as number[]).map((time) => requireKeyAt(keyed, time));
     for (const index of [...new Set(indices)].sort((a, b) => b - a)) prop.removeKey(index);
     return { path: pathOf(prop), removed: indices.length, keyframe_count: prop.numKeys };
   },
@@ -187,8 +206,7 @@ const removeKeyframes: Operation = {
 
 const setExpression: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     str(op, "expression");
     optBool(op, "enabled");
   },
@@ -204,8 +222,7 @@ const setExpression: Operation = {
 
 const addProperty: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     str(op, "match_name");
     optStr(op, "name");
     scope.declare(op, "property");
@@ -227,8 +244,7 @@ const addProperty: Operation = {
 
 const removeProperty: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
   },
   run(op, scope) {
     const { node } = scope.node(op);
@@ -240,8 +256,7 @@ const removeProperty: Operation = {
 
 const moveProperty: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     num(op, "to_index");
   },
   run(op, scope) {
@@ -253,8 +268,7 @@ const moveProperty: Operation = {
 
 const setEnabled: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     bool(op, "enabled");
   },
   run(op, scope) {
@@ -267,8 +281,7 @@ const setEnabled: Operation = {
 
 const rename: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     str(op, "name");
   },
   run(op, scope) {
@@ -280,8 +293,8 @@ const rename: Operation = {
 
 const setText: Operation = {
   check(op, scope) {
-    scope.target(op);
-    if (op.path !== undefined) scope.path(op);
+    scope.checkTarget(op);
+    if (op.path !== undefined) scope.checkPath(op);
     obj(op, "text_document");
     if (op.character_ranges !== undefined) {
       for (const range of list(op, "character_ranges") as Input[]) {
@@ -295,26 +308,23 @@ const setText: Operation = {
     const prop = property({ ...op, path: op.path ?? TEXT_DOCUMENT_PATH }, scope);
     if (valueType(prop) !== "text_document") throw new ToolError("not_text", `"${prop.name}" is not a text document property.`);
     const time = optNum(op, "time");
+    if (time === undefined && prop.numKeys > 0) throw new ToolError("has_keyframes", `"${prop.name}" is animated, so a text change needs a time.`, "Pass time to set or create a keyframe.");
     const base = (time === undefined ? prop.value : prop.valueAtTime(time, true)) as TextDocument;
     const doc = fromJson(prop, obj(op, "text_document"), base) as TextDocument;
     if (op.character_ranges !== undefined) {
       for (const range of list(op, "character_ranges") as Input[]) {
-        const characters = doc.characterRange(num(range, "start"), num(range, "end")) as unknown as Record<string, unknown>;
-        for (const [key, field] of CHARACTER_RANGE_FIELDS) {
-          if (key in range) characters[field] = range[key];
-        }
+        applyCharacterStyle(doc.characterRange(num(range, "start"), num(range, "end")), range);
       }
     }
-    if (time === undefined && prop.numKeys === 0) prop.setValue(doc);
-    else prop.setValueAtTime(time ?? 0, doc);
+    if (time === undefined) prop.setValue(doc);
+    else prop.setValueAtTime(time, doc);
     return { path: pathOf(prop), text_document: toJson(prop, time === undefined ? prop.value : prop.valueAtTime(time, true)) };
   },
 };
 
 const addToEssentialGraphics: Operation = {
   check(op, scope) {
-    scope.target(op);
-    scope.path(op);
+    scope.checkNode(op);
     scope.checkComp(op.comp_id, "comp_id");
     optStr(op, "name");
   },

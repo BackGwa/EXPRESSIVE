@@ -16,7 +16,7 @@ interface Vertex {
 }
 
 const TOKENS = /[MmLlHhVvCcSsQqTtZzAa]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
-const ARGUMENTS: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, Z: 0 };
+const COMMAND = /^[a-zA-Z]$/;
 
 function toShape(vertices: Vertex[], closed: boolean): PathShape {
   if (closed && vertices.length > 1) {
@@ -49,7 +49,7 @@ export function parseSvgPath(data: string): PathShape[] {
 
   const number = (): number => {
     const token = tokens[position++];
-    if (token === undefined || /[a-zA-Z]/.test(token)) throw new ToolError("invalid_svg_path", `The path data ends early or has a missing number near "${command}".`);
+    if (token === undefined || COMMAND.test(token)) throw new ToolError("invalid_svg_path", `The path data ends early or has a missing number near "${command}".`);
     return Number(token);
   };
   const point = (relative: boolean): Point => {
@@ -65,6 +65,7 @@ export function parseSvgPath(data: string): PathShape[] {
     vertices.push({ point: target, in: target, out: target });
     current = target;
   };
+  const reflect = (control: Point | null): Point => (control ? [2 * current[0] - control[0], 2 * current[1] - control[1]] : current);
   const cubicTo = (c1: Point, c2: Point, target: Point) => {
     const previous = vertices[vertices.length - 1];
     if (previous) previous.out = c1;
@@ -75,7 +76,7 @@ export function parseSvgPath(data: string): PathShape[] {
 
   while (position < tokens.length) {
     const token = tokens[position]!;
-    if (/[a-zA-Z]/.test(token)) {
+    if (COMMAND.test(token)) {
       command = token;
       position += 1;
       if (command === "A" || command === "a") throw new ToolError("invalid_svg_path", "Arc commands (A) are not supported.", "Convert arcs to cubic curves (C) first.");
@@ -88,8 +89,8 @@ export function parseSvgPath(data: string): PathShape[] {
     }
     const upper = command.toUpperCase();
     const relative = command !== upper;
-    const cubic = lastCubic;
-    const quad = lastQuad;
+    const cubic: Point | null = lastCubic;
+    const quad: Point | null = lastQuad;
     lastCubic = null;
     lastQuad = null;
     switch (upper) {
@@ -120,14 +121,14 @@ export function parseSvgPath(data: string): PathShape[] {
         break;
       }
       case "S": {
-        const reflected: Point = cubic ? [2 * current[0] - cubic[0], 2 * current[1] - cubic[1]] : current;
+        const c1 = reflect(cubic);
         const c2 = point(relative);
-        cubicTo(reflected, c2, point(relative));
+        cubicTo(c1, c2, point(relative));
         break;
       }
       case "Q":
       case "T": {
-        const control: Point = upper === "Q" ? point(relative) : quad ? [2 * current[0] - quad[0], 2 * current[1] - quad[1]] : current;
+        const control: Point = upper === "Q" ? point(relative) : reflect(quad);
         const from = current;
         const target = point(relative);
         cubicTo([from[0] + (2 / 3) * (control[0] - from[0]), from[1] + (2 / 3) * (control[1] - from[1])], [target[0] + (2 / 3) * (control[0] - target[0]), target[1] + (2 / 3) * (control[1] - target[1])], target);
@@ -137,11 +138,11 @@ export function parseSvgPath(data: string): PathShape[] {
       case "Z":
         flush(true);
         current = start;
+        command = "";
         break;
       default:
         throw new ToolError("invalid_svg_path", `Unknown path command "${command}".`);
     }
-    if (ARGUMENTS[upper] === 0) command = "";
   }
   flush(false);
   if (shapes.length === 0) throw new ToolError("invalid_svg_path", "The path data contains no points.");

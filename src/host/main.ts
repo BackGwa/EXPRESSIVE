@@ -2,16 +2,18 @@ import type { HostEvent, HostRequest, HostResponse } from "../shared/protocol";
 import { installPolyfills } from "../util/polyfills";
 import { handlers } from "./handlers";
 import { prepareUi } from "./ui-files";
+import { errorMessage } from "../util/error";
 
 installPolyfills();
 
 const uxp = require("uxp");
 
 interface WebViewElement extends HTMLElement {
+  src: string;
   postMessage(message: HostResponse | HostEvent): void;
 }
 
-const webview = document.getElementById("ui") as WebViewElement & { src: string };
+const webview = document.getElementById("ui") as WebViewElement;
 
 async function respond(request: HostRequest): Promise<HostResponse> {
   try {
@@ -19,7 +21,7 @@ async function respond(request: HostRequest): Promise<HostResponse> {
     const result = await handler(request.params);
     return { kind: "response", id: request.id, ok: true, result: result ?? null };
   } catch (error) {
-    return { kind: "response", id: request.id, ok: false, error: error instanceof Error ? error.message : String(error) };
+    return { kind: "response", id: request.id, ok: false, error: errorMessage(error) };
   }
 }
 

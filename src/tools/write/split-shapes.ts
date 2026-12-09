@@ -1,6 +1,7 @@
 import type { Layer, Property, PropertyGroup, Shape } from "aftereffects";
 import { groupContours, type Contour } from "../../ae/contours";
 import { findLayer } from "../../ae/host";
+import { transformProperty } from "../../ae/paths";
 import description from "../../prompts/tools/split_shapes.md";
 import { layerLabel } from "../describe";
 import { ToolError } from "../errors";
@@ -50,7 +51,10 @@ function piecesOf(layer: Layer): Piece[] {
     if (group.matchName !== GROUP) continue;
     const paths: PathEntry[] = [];
     collectPaths((group as PropertyGroup).property(VECTORS) as PropertyGroup, [], paths);
-    if (paths.length === 0) continue;
+    if (paths.length === 0) {
+      pieces.push({ group: g, groupName: group.name, chains: [] });
+      continue;
+    }
     for (const members of groupContours(paths.map((path) => path.contour))) {
       pieces.push({ group: g, groupName: group.name, chains: members.map((index) => paths[index]!.chain) });
     }
@@ -82,9 +86,8 @@ function keepOnly(layer: Layer, piece: Piece, allChains: number[][]): void {
 }
 
 function centerAnchor(layer: Layer): void {
-  const transform = layer.property("ADBE Transform Group") as PropertyGroup;
-  const anchor = transform.property("ADBE Anchor Point") as Property;
-  const position = transform.property("ADBE Position") as Property & { dimensionsSeparated?: boolean };
+  const anchor = transformProperty(layer, "ADBE Anchor Point");
+  const position = transformProperty(layer, "ADBE Position");
   if (layer.parent || position.dimensionsSeparated || anchor.numKeys > 0 || position.numKeys > 0 || !layer.sourceRectAtTime || !layer.sourcePointToComp) return;
   const rect = layer.sourceRectAtTime(layer.containingComp.time, false);
   const center = [rect.left + rect.width / 2, rect.top + rect.height / 2];

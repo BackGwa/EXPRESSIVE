@@ -7,6 +7,7 @@ import { InfoDialogs } from "./InfoDialogs";
 import { KeyDialog } from "./KeyDialog";
 import { OverlayScrollbar } from "./OverlayScrollbar";
 import { Settings } from "./Settings";
+import { isReadOnlySession } from "../controller";
 import { useAgentState, useAppState, useController, useT } from "./store";
 import { Transcript } from "./Transcript";
 import { Pressable } from "./Pressable";
@@ -29,25 +30,26 @@ export function App() {
   }, []);
 
   if (!app.ready) return <div className="app" />;
-  const dialogs = (
+  const className = `app lang-${app.language} text-${app.settings.textSize}`;
+  const overlays = (
     <>
       <KeyDialog open={app.dialog === "key"} onClose={() => controller.setDialog(null)} />
       <OverlayScrollbar />
       <InfoDialogs dialog={app.dialog} onClose={() => controller.setDialog(null)} />
     </>
   );
-  if (!app.hasApiKey) {
+  if (app.apiKeyTail === null) {
     return (
-      <div className={`app lang-${app.language} text-${app.settings.textSize}`}>
+      <div className={className}>
         <Welcome />
-        {dialogs}
+        {overlays}
       </div>
     );
   }
 
   const transcript = agent.session?.transcript ?? [];
   return (
-    <div className={`app lang-${app.language} text-${app.settings.textSize}`}>
+    <div className={className}>
       <div className="header">
         <Pressable className="icon-button" label={t("ui.sessions")} onPress={() => void controller.setDrawer(true)}>
           <Icon name="sidebarOpen" />
@@ -55,13 +57,13 @@ export function App() {
         <span className="header-title ellipsis">{agent.session?.title ?? t("ui.untitledChat")}</span>
       </div>
       {app.error && <div className="notice notice-error banner"><Icon name="alert" size={14} tone="danger" /><span>{app.error}</span></div>}
-      <div className="main">{transcript.length > 0 && <Transcript items={transcript} running={agent.running} compact={app.settings.activityDisplay === "compact"} readOnly={!!agent.session && agent.session.projectId !== app.project.id} />}</div>
+      <div className="main">{transcript.length > 0 && <Transcript items={transcript} running={agent.running} compact={app.settings.activityDisplay === "compact"} readOnly={isReadOnlySession(agent.session, app.project)} />}</div>
       <Composer />
       {drawer.mounted && <Drawer visible={drawer.visible} />}
       <Dialog open={app.view === "settings"} size="large" title={t("ui.settings")} onClose={() => controller.setView("chat")}>
         <Settings />
       </Dialog>
-      {dialogs}
+      {overlays}
     </div>
   );
 }

@@ -14,10 +14,14 @@ export async function saveSettings(settings: Settings): Promise<void> {
   await writeJson([], SETTINGS_FILE, settings);
 }
 
-export async function loadApiKey(): Promise<string | null> {
-  const stored = await uxp.storage.secureStorage.getItem(API_KEY_ITEM);
+async function readSecret(item: string): Promise<string | null> {
+  const stored = await uxp.storage.secureStorage.getItem(item);
   if (!stored || stored.length === 0) return null;
   return new TextDecoder().decode(stored);
+}
+
+export function loadApiKey(): Promise<string | null> {
+  return readSecret(API_KEY_ITEM);
 }
 
 export async function saveApiKey(key: string): Promise<void> {
@@ -32,10 +36,8 @@ function connectorTokenItem(id: string): string {
   return `connector-${id}-token`;
 }
 
-export async function loadConnectorToken(id: string): Promise<string | null> {
-  const stored = await uxp.storage.secureStorage.getItem(connectorTokenItem(id));
-  if (!stored || stored.length === 0) return null;
-  return new TextDecoder().decode(stored);
+export function loadConnectorToken(id: string): Promise<string | null> {
+  return readSecret(connectorTokenItem(id));
 }
 
 export async function saveConnectorToken(id: string, token: string): Promise<void> {

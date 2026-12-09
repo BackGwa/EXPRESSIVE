@@ -76,7 +76,6 @@ export type IconName = keyof typeof ICONS;
 const TONES = {
   inherit: "currentColor",
   default: "var(--text-secondary)",
-  strong: "var(--text)",
   muted: "var(--text-muted)",
   ok: "var(--ok)",
   danger: "var(--danger)",

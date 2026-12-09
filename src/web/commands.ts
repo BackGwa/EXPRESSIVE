@@ -1,7 +1,7 @@
 import type { MessageKey, Translate } from "../i18n";
 import type { Effort } from "../providers/provider";
-import { COMPACTION_RATIOS, effectiveEffort, type PermissionMode } from "../shared/settings";
-import type { Controller } from "./controller";
+import { COMPACTION_RATIOS, effectiveEffort, selectedModel, type PermissionMode } from "../shared/settings";
+import type { Controller, PanelDialog } from "./controller";
 
 export interface CommandOption {
   value: string;
@@ -25,14 +25,14 @@ export interface Command {
   run(context: CommandContext, value: string | null): void | Promise<void>;
 }
 
-const clear: Command = {
+const clearCommand: Command = {
   name: "clear",
   description: "command.clear",
   available: ({ controller }) => !controller.agent.getState().running,
   run: ({ controller }) => controller.newChat(),
 };
 
-const model: Command = {
+const modelCommand: Command = {
   name: "model",
   description: "command.model",
   options: ({ controller, t }) => {
@@ -44,18 +44,18 @@ const model: Command = {
   },
 };
 
-const effort: Command = {
+const effortCommand: Command = {
   name: "effort",
   description: "command.effort",
   available: ({ controller }) => {
     const { models, settings } = controller.getState();
-    return (models.find((option) => option.id === settings.model)?.efforts.length ?? 0) > 0;
+    return (selectedModel(models, settings)?.efforts.length ?? 0) > 0;
   },
   options: ({ controller, t }) => {
     const { models, settings } = controller.getState();
-    const model = models.find((option) => option.id === settings.model);
+    const model = selectedModel(models, settings);
     const current = effectiveEffort(model, settings.effort);
-    return (model?.efforts ?? []).map((level) => ({ value: level, label: t(`effort.${level}` as MessageKey), selected: level === current }));
+    return (model?.efforts ?? []).map((level) => ({ value: level, label: t(`effort.${level}`), selected: level === current }));
   },
   run: ({ controller }, value) => {
     if (value) void controller.updateSettings({ effort: value as Effort });
@@ -66,7 +66,7 @@ export function ratioLabel(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
 }
 
-const autocompact: Command = {
+const autocompactCommand: Command = {
   name: "autocompact",
   description: "command.autocompact",
   options: ({ controller }) => {
@@ -81,7 +81,7 @@ const autocompact: Command = {
 
 const PERMISSION_ARGUMENTS: Record<string, PermissionMode> = { approval: "ask", bypass: "bypass" };
 
-const permission: Command = {
+const permissionCommand: Command = {
   name: "permission",
   description: "command.permission",
   options: ({ controller, t }) => {
@@ -94,7 +94,7 @@ const permission: Command = {
   },
 };
 
-const resume: Command = {
+const resumeCommand: Command = {
   name: "resume",
   description: "command.resume",
   available: ({ controller }) => !controller.agent.getState().running,
@@ -115,31 +115,25 @@ const resume: Command = {
   },
 };
 
-const settings: Command = {
+const settingsCommand: Command = {
   name: "settings",
   description: "command.settings",
   run: ({ controller }) => controller.setView("settings"),
 };
 
-const key: Command = {
-  name: "key",
-  description: "command.key",
-  run: ({ controller }) => controller.setDialog("key"),
-};
-
-const dialogCommand = (name: "context" | "doctor"): Command => ({
+const dialogCommand = (name: PanelDialog): Command => ({
   name,
-  description: `command.${name}` as MessageKey,
+  description: `command.${name}`,
   run: ({ controller }) => controller.setDialog(name),
 });
 
-export const COMMANDS: readonly Command[] = [clear, resume, model, effort, permission, dialogCommand("context"), autocompact, key, dialogCommand("doctor"), settings];
+export const COMMANDS: readonly Command[] = [clearCommand, resumeCommand, modelCommand, effortCommand, permissionCommand, dialogCommand("context"), autocompactCommand, dialogCommand("key"), dialogCommand("doctor"), settingsCommand];
 
 export function findCommand(name: string): Command | undefined {
   return COMMANDS.find((command) => command.name === name.toLowerCase());
 }
 
-export function matchOption(options: CommandOption[], query: string): CommandOption[] {
+export function matchOptions(options: CommandOption[], query: string): CommandOption[] {
   const needle = query.trim().toLowerCase();
   return options.filter((option) => !needle || option.label.toLowerCase().includes(needle) || option.value.toLowerCase().includes(needle));
 }

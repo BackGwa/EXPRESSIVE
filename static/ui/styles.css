@@ -55,7 +55,6 @@
   --chart-system: var(--text-muted);
   --chart-instructions: var(--ok);
   --danger: color-mix(in srgb, #e5534b 72%, var(--host-text));
-  --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
   --ok: color-mix(in srgb, #3fa96b 72%, var(--host-text));
   --warm: color-mix(in srgb, #c99a2e 72%, var(--host-text));
   --radius-xs: 4px;
@@ -1050,17 +1049,6 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-.context-ae {
-  margin-top: 10px;
-  padding-top: 8px;
-  overflow: hidden;
-  border-top: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: var(--font-meta);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .context-foot {
   margin-top: 8px;
   color: var(--text-muted);
@@ -1281,7 +1269,10 @@ textarea {
 
 .drawer-new.is-search,
 .drawer-search {
+  height: 32px;
   margin: 2px 8px 8px;
+  padding: 0 4px 0 8px;
+  border: 1px solid transparent;
 }
 
 .drawer-search {
@@ -1289,9 +1280,7 @@ textarea {
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  padding: 0 4px 0 8px;
-  border: 1px solid var(--accent);
+  border-color: var(--accent);
   border-radius: var(--radius);
   background-color: var(--surface);
   color: var(--text-secondary);
@@ -1651,12 +1640,6 @@ textarea {
   border-color: var(--accent);
 }
 
-
-.inline-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .grow {
   flex-grow: 1;
@@ -2023,10 +2006,6 @@ textarea {
 .settings-row-stack {
   flex-direction: column;
   align-items: stretch;
-}
-
-.settings-row-end {
-  justify-content: flex-end;
 }
 
 .settings-row + .settings-row {

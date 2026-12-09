@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { Mention, ToolItem, TranscriptItem } from "../../agent/transcript";
+import type { Mention, ToolItem, ToolStatus, TranscriptItem } from "../../agent/transcript";
+import type { MessageKey } from "../../i18n";
 import { copyText } from "../clipboard";
 import { AttachmentTile } from "./AttachmentTile";
 import { Icon } from "./icons";
@@ -8,15 +9,38 @@ import { Field } from "./Field";
 import { useController, useT } from "./store";
 import { Pressable } from "./Pressable";
 
-type Group = { kind: "single"; item: TranscriptItem } | { kind: "tools"; items: ToolItem[] };
+type ThinkingItem = Extract<TranscriptItem, { kind: "thinking" }>;
+type Activity = ThinkingItem | ToolItem;
+type Block = { kind: "single"; item: TranscriptItem } | { kind: "activity"; items: Activity[] };
 
-function groupItems(items: TranscriptItem[]): Group[] {
-  const groups: Group[] = [];
+const STATUS_LABELS: Partial<Record<ToolStatus, MessageKey>> = {
+  rejected: "ui.status.rejected",
+  interrupted: "ui.status.interrupted",
+  failed: "ui.status.failed",
+};
+
+function isActivity(item: TranscriptItem): item is Activity {
+  return item.kind === "thinking" || item.kind === "tool";
+}
+
+function blocksOf(items: TranscriptItem[]): Block[] {
+  const blocks: Block[] = [];
+  for (const item of items) {
+    const last = blocks[blocks.length - 1];
+    if (isActivity(item) && last?.kind === "activity") last.items.push(item);
+    else if (isActivity(item)) blocks.push({ kind: "activity", items: [item] });
+    else blocks.push({ kind: "single", item });
+  }
+  return blocks;
+}
+
+function groupTools(items: Activity[]): Array<ThinkingItem | ToolItem[]> {
+  const groups: Array<ThinkingItem | ToolItem[]> = [];
   for (const item of items) {
     const last = groups[groups.length - 1];
-    if (item.kind === "tool" && last?.kind === "tools") last.items.push(item);
-    else if (item.kind === "tool") groups.push({ kind: "tools", items: [item] });
-    else groups.push({ kind: "single", item });
+    if (item.kind === "thinking") groups.push(item);
+    else if (Array.isArray(last)) last.push(item);
+    else groups.push([item]);
   }
   return groups;
 }
@@ -113,7 +137,7 @@ function ResponseActions({ texts, canRegenerate }: { texts: string[]; canRegener
   );
 }
 
-function Thinking({ item }: { item: Extract<TranscriptItem, { kind: "thinking" }> }) {
+function Thinking({ item }: { item: ThinkingItem }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const seconds = item.endedAt === null ? null : Math.max(1, Math.round((item.endedAt - item.startedAt) / 1000));
@@ -151,7 +175,9 @@ function ToolRow({ item }: { item: ToolItem }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [zoomed, setZoomed] = useState(false);
-  const statusLabel = item.status === "rejected" ? t("ui.status.rejected") : item.status === "interrupted" ? t("ui.status.interrupted") : item.status === "failed" ? t("ui.status.failed") : null;
+  const statusKey = STATUS_LABELS[item.status];
+  const statusLabel = statusKey ? t(statusKey) : null;
+  const isScript = item.name === "run_script";
   return (
     <div className="tool">
       <Pressable className="row-button" onPress={() => setOpen(!open)}>
@@ -173,9 +199,9 @@ function ToolRow({ item }: { item: ToolItem }) {
       )}
       {open && (
         <div className="tool-details">
-          {item.changes.length > 0 && item.name !== "run_script" && item.changes.map((line, index) => <div key={index} className="small">{line}</div>)}
-          <div className="muted small">{t(item.name === "run_script" ? "ui.code" : "ui.input")}</div>
-          <div className="code-block">{item.name === "run_script" ? String(item.input.code ?? "") : JSON.stringify(item.input, null, 2)}</div>
+          {item.changes.length > 0 && !isScript && item.changes.map((line, index) => <div key={index} className="small">{line}</div>)}
+          <div className="muted small">{t(isScript ? "ui.code" : "ui.input")}</div>
+          <div className="code-block">{isScript ? String(item.input.code ?? "") : JSON.stringify(item.input, null, 2)}</div>
           {item.output && (
             <>
               <div className="muted small">{t("ui.result")}</div>
@@ -198,36 +224,16 @@ function Notice({ item }: { item: Extract<TranscriptItem, { kind: "notice" }> })
   );
 }
 
-type Activity = Extract<TranscriptItem, { kind: "thinking" | "tool" }>;
-type Block = { kind: "single"; item: TranscriptItem } | { kind: "activity"; items: Activity[] };
-
-function isActivity(item: TranscriptItem): item is Activity {
-  return item.kind === "thinking" || item.kind === "tool";
-}
-
-function blocksOf(items: TranscriptItem[]): Block[] {
-  const blocks: Block[] = [];
-  for (const item of items) {
-    const last = blocks[blocks.length - 1];
-    if (isActivity(item) && last?.kind === "activity") last.items.push(item);
-    else if (isActivity(item)) blocks.push({ kind: "activity", items: [item] });
-    else blocks.push({ kind: "single", item });
-  }
-  return blocks;
-}
-
-function DetailedActivity({ items }: { items: TranscriptItem[] }) {
+function DetailedActivity({ items }: { items: Activity[] }) {
   return (
     <>
-      {groupItems(items).map((group, index) => {
-        if (group.kind === "tools") {
-          return (
-            <div key={group.items[0]!.id} className="tool-group">
-              {group.items.map((item) => <ToolRow key={item.id} item={item} />)}
-            </div>
-          );
-        }
-        return group.item.kind === "thinking" ? <Thinking key={group.item.id} item={group.item} /> : <div key={index} />;
+      {groupTools(items).map((group) => {
+        if (!Array.isArray(group)) return <Thinking key={group.id} item={group} />;
+        return (
+          <div key={group[0]!.id} className="tool-group">
+            {group.map((item) => <ToolRow key={item.id} item={item} />)}
+          </div>
+        );
       })}
     </>
   );

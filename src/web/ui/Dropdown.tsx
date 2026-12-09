@@ -13,11 +13,15 @@ export interface DropdownOption<T extends string> {
 const EDGE = 8;
 const COMFORTABLE = 160;
 
+function fits(space: number, otherSpace: number): boolean {
+  return space >= COMFORTABLE || space >= otherSpace;
+}
+
 function placeMenu(trigger: DOMRect, preferred: "up" | "down"): { style: CSSProperties; below: boolean } {
-  const below = window.innerHeight - trigger.bottom - EDGE;
-  const above = trigger.top - EDGE;
-  const down = preferred === "down" ? below >= COMFORTABLE || below >= above : !(above >= COMFORTABLE || above >= below);
-  const vertical: CSSProperties = down ? { top: trigger.bottom + 4, maxHeight: below - 4 } : { bottom: window.innerHeight - trigger.top + 4, maxHeight: above - 4 };
+  const spaceBelow = window.innerHeight - trigger.bottom - EDGE;
+  const spaceAbove = trigger.top - EDGE;
+  const down = preferred === "down" ? fits(spaceBelow, spaceAbove) : !fits(spaceAbove, spaceBelow);
+  const vertical: CSSProperties = down ? { top: trigger.bottom + 4, maxHeight: spaceBelow - 4 } : { bottom: window.innerHeight - trigger.top + 4, maxHeight: spaceAbove - 4 };
   const horizontal: CSSProperties = trigger.left + trigger.width / 2 > window.innerWidth / 2 ? { right: window.innerWidth - trigger.right } : { left: trigger.left };
   return { style: { position: "fixed", minWidth: trigger.width, ...vertical, ...horizontal }, below: down };
 }

@@ -24,6 +24,10 @@ const PALETTES: Record<"darwin" | "win32", Record<string, HostTheme>> = {
   },
 };
 
+export function hostPlatform(): "darwin" | "win32" {
+  return require("os").platform() === "win32" ? "win32" : "darwin";
+}
+
 function fromVariables(): HostTheme | null {
   const style = getComputedStyle(document.documentElement);
   const theme = {} as HostTheme;
@@ -36,8 +40,7 @@ function fromVariables(): HostTheme | null {
 }
 
 function fromAppTheme(): HostTheme {
-  const platform = require("os").platform() === "win32" ? "win32" : "darwin";
-  const palettes = PALETTES[platform];
+  const palettes = PALETTES[hostPlatform()];
   return palettes[ae.app.getAppTheme] ?? palettes.darkest!;
 }
 
@@ -47,6 +50,5 @@ export function readHostTheme(): HostTheme {
 
 export function themeFor(mode: ThemeSetting): HostTheme {
   if (mode === "system") return readHostTheme();
-  const platform = require("os").platform() === "win32" ? "win32" : "darwin";
-  return PALETTES[platform][mode === "light" ? "light" : "darkest"]!;
+  return PALETTES[hostPlatform()][mode === "light" ? "light" : "darkest"]!;
 }

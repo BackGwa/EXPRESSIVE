@@ -4,10 +4,11 @@ import { round } from "../../ae/time";
 import { stageForWeb } from "../../host/files";
 import activityDescription from "../../prompts/tools/get_audio_activity.md";
 import analyzeDescription from "../../prompts/tools/analyze_audio.md";
+import songDescription from "../../prompts/tools/analyze_song_structure.md";
 import { itemLabel, layerLabel } from "../describe";
-import { ToolError, toErrorPayload } from "../errors";
-import { has, num, obj, optNum, str } from "../input";
-import { jsonError, jsonResult, type JsonSchema, type ToolDefinition } from "../types";
+import { ToolError } from "../errors";
+import { has, num, obj, optNum, str, type Input } from "../input";
+import type { JsonSchema, ToolDefinition } from "../types";
 import { runRead } from "./run-read";
 
 const MAX_ACTIVITY_SAMPLES = 4000;
@@ -68,6 +69,17 @@ function sourceFile(input: Record<string, unknown>): { file: string; name: strin
   throw new ToolError("invalid_input", `"source" must contain path, item_id or layer_id.`);
 }
 
+function sourceLabel(input: Input): string {
+  const source = (input.source ?? {}) as Input;
+  if (typeof source.path === "string") return source.path.split(/[\\/]/).pop() ?? "";
+  return source.item_id !== undefined ? itemLabel(source.item_id) : layerLabel(source.layer_id);
+}
+
+async function stageAudio(input: Input): Promise<Input> {
+  const { file, name, offset } = sourceFile(input);
+  return { url: await stageForWeb(file), file, name, layer_start_time: offset };
+}
+
 const mediaSourceSchema: JsonSchema = {
   type: "object",
   description: "{\"path\": absolute file path}, {\"item_id\": footage item}, or {\"layer_id\": layer whose footage to use}.",
@@ -90,16 +102,32 @@ export const analyzeAudio: ToolDefinition = {
     required: ["source"],
   },
   summarize(input, t) {
-    const source = (input.source ?? {}) as Record<string, unknown>;
-    const label = typeof source.path === "string" ? source.path.split(/[\\/]/).pop() ?? "" : source.item_id !== undefined ? itemLabel(source.item_id) : layerLabel(source.layer_id);
-    return t("tool.analyze_audio", { source: label });
+    return t("tool.analyze_audio", { source: sourceLabel(input) });
   },
-  async execute(input) {
-    try {
-      const { file, name, offset } = sourceFile(input);
-      return jsonResult({ url: await stageForWeb(file), file, name, layer_start_time: offset });
-    } catch (error) {
-      return jsonError(toErrorPayload(error));
-    }
+  execute(input) {
+    return runRead(() => stageAudio(input));
+  },
+};
+
+export const analyzeSongStructure: ToolDefinition = {
+  name: "analyze_song_structure",
+  access: "read",
+  stage: "song",
+  description: songDescription,
+  inputSchema: {
+    type: "object",
+    properties: {
+      source: mediaSourceSchema,
+      from: { type: "number", description: "Start of the analysed range in seconds of the source. Default 0." },
+      to: { type: "number", description: "End of the analysed range in seconds of the source. Default the end." },
+      resolution: { type: "integer", minimum: 20, maximum: 400, description: "Number of points in each band envelope. Default 120." },
+    },
+    required: ["source"],
+  },
+  summarize(input, t) {
+    return t("tool.analyze_song_structure", { source: sourceLabel(input) });
+  },
+  execute(input) {
+    return runRead(() => stageAudio(input));
   },
 };

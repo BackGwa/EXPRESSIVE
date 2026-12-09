@@ -8,6 +8,15 @@ import { num, optNum, optStr } from "../input";
 import { runRead } from "../read/run-read";
 import type { ToolDefinition } from "../types";
 
+function timeLabel(input: Record<string, unknown>): string {
+  if (typeof input.time === "number") return `${input.time}s`;
+  try {
+    return `${round(findComp(Number(input.comp_id)).time, 3)}s`;
+  } catch {
+    return "?";
+  }
+}
+
 export const saveFrame: ToolDefinition = {
   name: "save_frame",
   access: "write",
@@ -25,7 +34,7 @@ export const saveFrame: ToolDefinition = {
     return t("tool.save_frame", { comp: itemLabel(input.comp_id) });
   },
   describeChanges(input, t) {
-    return [t("op.save_frame", { comp: itemLabel(input.comp_id), time: `${typeof input.time === "number" ? input.time : round(findComp(Number(input.comp_id)).time, 3)}s`, folder: outputFolderPath() })];
+    return [t("op.save_frame", { comp: itemLabel(input.comp_id), time: timeLabel(input), folder: outputFolderPath() })];
   },
   execute(input) {
     return runRead(async () => {

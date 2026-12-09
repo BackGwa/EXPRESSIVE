@@ -20,7 +20,7 @@ export function resolveLanguage(setting: LanguageSetting, systemLocale: string):
 export function translator(language: Language): Translate {
   const dictionary = DICTIONARIES[language];
   return (key, vars) => {
-    const template = dictionary[key] ?? en[key];
+    const template = dictionary[key];
     return vars ? template.replace(/\{(\w+)\}/g, (match, name: string) => (vars[name] === undefined ? match : String(vars[name]))) : template;
   };
 }

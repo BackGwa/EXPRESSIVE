@@ -1,4 +1,4 @@
-import type { MarkerValue, Property, Shape, TextDocument } from "aftereffects";
+import type { CharacterRange, MarkerValue, Property, Shape, TextDocument } from "aftereffects";
 import { ToolError } from "../tools/errors";
 import { ae, enumName } from "./host";
 import { round } from "./time";
@@ -118,7 +118,7 @@ function textDocumentToJson(doc: TextDocument): Record<string, unknown> {
   return json;
 }
 
-export const CHARACTER_RANGE_FIELDS: Array<[json: string, dom: string]> = [
+const CHARACTER_RANGE_FIELDS: Array<[json: string, dom: keyof CharacterRange]> = [
   ["font", "font"],
   ["font_size", "fontSize"],
   ["apply_fill", "applyFill"],
@@ -129,12 +129,19 @@ export const CHARACTER_RANGE_FIELDS: Array<[json: string, dom: string]> = [
   ["tracking", "tracking"],
 ];
 
-function applyTextDocument(doc: TextDocument, input: Record<string, unknown>): TextDocument {
-  const writable = doc as unknown as Record<string, unknown>;
-  for (const [key, field] of TEXT_FIELDS) {
-    if (key in input) writable[field] = input[key];
+function assignFields<T extends object>(target: T, fields: Array<[json: string, dom: keyof T]>, input: Record<string, unknown>): T {
+  for (const [key, field] of fields) {
+    if (key in input) target[field] = input[key] as T[keyof T];
   }
-  return doc;
+  return target;
+}
+
+export function applyCharacterStyle(range: CharacterRange, input: Record<string, unknown>): void {
+  assignFields(range, CHARACTER_RANGE_FIELDS, input);
+}
+
+function applyTextDocument(doc: TextDocument, input: Record<string, unknown>): TextDocument {
+  return assignFields(doc, TEXT_FIELDS, input);
 }
 
 const MARKER_FIELDS: Array<[json: string, dom: keyof MarkerValue]> = [
@@ -158,11 +165,7 @@ function markerToJson(marker: MarkerValue): Record<string, unknown> {
 }
 
 function applyMarker(marker: MarkerValue, input: Record<string, unknown>): MarkerValue {
-  const writable = marker as unknown as Record<string, unknown>;
-  for (const [key, field] of MARKER_FIELDS) {
-    if (key in input) writable[field] = input[key];
-  }
-  return marker;
+  return assignFields(marker, MARKER_FIELDS, input);
 }
 
 function shapeToJson(shape: Shape): Record<string, unknown> {

@@ -39,7 +39,9 @@ export function OverlayScrollbar() {
       setThumb(measure(element));
       setVisible(true);
       window.clearTimeout(hideTimer.current);
-      hideTimer.current = window.setTimeout(() => !dragging.current && setVisible(false), HIDE_AFTER);
+      hideTimer.current = window.setTimeout(() => {
+        if (!dragging.current) setVisible(false);
+      }, HIDE_AFTER);
     };
     const onScroll = (event: Event) => {
       const element = event.target;

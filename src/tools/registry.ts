@@ -1,7 +1,7 @@
 import { askUser } from "./ask-user";
 import { memory } from "./memory";
-import { analyzeAudio, getAudioActivity } from "./read/audio";
-import { sampleColors } from "./read/colors";
+import { analyzeAudio, analyzeSongStructure, getAudioActivity } from "./read/audio";
+import { findEmptyAreas, sampleColors } from "./read/colors";
 import { cornerPinFromPoints, getLayerBounds } from "./read/layout";
 import { listPresets } from "./read/presets";
 import { findLayers, getUsedFonts } from "./read/project-insight";
@@ -22,7 +22,7 @@ import { saveFrame } from "./write/save-frame";
 import { applyPreset, duplicateComp, editFootage, editParagraphs } from "./write/misc";
 import { getComp } from "./read/comp";
 import { getKeyframes } from "./read/keyframes";
-import { getMediaFrame, getMediaFrames, getMediaInfo } from "./read/media";
+import { getLayerFrame, getMediaFrame, getMediaFrames, getMediaInfo } from "./read/media";
 import { getProject } from "./read/project";
 import { getProperties } from "./read/properties";
 import { checkGlyphs, getRenderQueue, listEffects, listFonts } from "./read/catalog";
@@ -55,9 +55,12 @@ export const TOOLS: readonly ToolDefinition[] = [
   getMediaInfo,
   getMediaFrame,
   getMediaFrames,
+  getLayerFrame,
   sampleColors,
+  findEmptyAreas,
   compareFrames,
   analyzeAudio,
+  analyzeSongStructure,
   getAudioActivity,
   listEffects,
   listFonts,

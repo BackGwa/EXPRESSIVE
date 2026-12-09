@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { Attachment, Mention } from "../../agent/transcript";
+import type { Attachment, Mention, ToolItem, ToolStatus } from "../../agent/transcript";
 import type { MentionItem } from "../../shared/protocol";
-import type { MessageKey } from "../../i18n";
-import type { PermissionMode } from "../../shared/settings";
-import { COMMANDS, findCommand, matchOption, type Command, type CommandContext } from "../commands";
+import type { MessageKey, Translate } from "../../i18n";
+import { selectedModel, type PermissionMode } from "../../shared/settings";
+import { COMMANDS, findCommand, matchOptions, type Command, type CommandContext } from "../commands";
+import { isReadOnlySession } from "../controller";
 import { ApprovalCard } from "./ApprovalCard";
 import { AttachmentTile } from "./AttachmentTile";
 import { contextUsed } from "../context";
 import { ContextUsage } from "./ContextUsage";
 import { Dropdown } from "./Dropdown";
 import { Field } from "./Field";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { Picker, type PickerRow } from "./Picker";
 import { ModelMenu } from "./ModelMenu";
 import { shortcutLabel } from "../shortcuts";
@@ -21,6 +22,14 @@ import { QuestionCard } from "./QuestionCard";
 type Suggestion = { kind: "mention"; start: number; query: string } | { kind: "command"; query: string } | { kind: "argument"; command: Command; query: string };
 
 const LAYER_KINDS = ["text", "shape", "camera", "light", "null", "precomp", "adjustment", "solid", "footage", "placeholder"];
+
+const MENTION_ICONS: Record<MentionItem["kind"], IconName> = { layer: "layers", composition: "movie", footage: "file" };
+
+function mentionRow(item: MentionItem, t: Translate): PickerRow {
+  const row = { key: `${item.kind}-${item.id}`, label: item.name, icon: MENTION_ICONS[item.kind] };
+  if (item.kind !== "layer") return { ...row, detail: item.detail, group: t(item.kind === "composition" ? "ui.mention.compositions" : "ui.mention.footage") };
+  return { ...row, detail: LAYER_KINDS.includes(item.detail) ? t(`kind.${item.detail}` as MessageKey) : item.detail, group: item.group };
+}
 
 function detect(value: string, caret: number): Suggestion | null {
   if (value.startsWith("/") && !value.includes("\n")) {
@@ -41,7 +50,7 @@ export function Composer() {
   const controller = useController();
   const app = useAppState();
   const agent = useAgentState();
-  const readOnly = !!agent.session && agent.session.projectId !== app.project.id;
+  const readOnly = isReadOnlySession(agent.session, app.project);
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [mentions, setMentions] = useState<Mention[]>([]);
@@ -49,7 +58,7 @@ export function Composer() {
   const [candidates, setCandidates] = useState<MentionItem[]>([]);
   const [active, setActive] = useState(0);
   const area = useRef<HTMLTextAreaElement | null>(null);
-  const request = useRef(0);
+  const mentionRequest = useRef(0);
   const restored = useRef<string | null>(null);
   const context: CommandContext = { controller, t, language: app.language };
   const mentionQuery = suggestion?.kind === "mention" ? suggestion.query : null;
@@ -59,9 +68,9 @@ export function Composer() {
       setCandidates([]);
       return;
     }
-    const id = ++request.current;
+    const request = ++mentionRequest.current;
     void controller.listMentionables(mentionQuery).then((items) => {
-      if (id !== request.current) return;
+      if (request !== mentionRequest.current) return;
       setCandidates(items);
       setActive(0);
     });
@@ -74,23 +83,27 @@ export function Composer() {
     setText((current) => (current ? `${draft.text}\n\n${current}` : draft.text));
   }, [agent.restoredDraft]);
 
-  const model = app.models.find((option) => option.id === app.settings.model) ?? null;
+  const model = selectedModel(app.models, app.settings);
   const canSend = text.trim() !== "";
 
-  const commands = suggestion?.kind === "command" ? COMMANDS.filter((command) => command.available?.(context) !== false && command.name.startsWith(suggestion.query.toLowerCase())) : [];
-  const options = suggestion?.kind === "argument" && suggestion.command.available?.(context) !== false ? matchOption(suggestion.command.options!(context), suggestion.query) : [];
-  const rows: PickerRow[] =
-    suggestion?.kind === "mention"
-      ? candidates.map((item) => ({
-          key: `${item.kind}-${item.id}`,
-          label: item.name,
-          detail: item.kind === "layer" && LAYER_KINDS.includes(item.detail) ? t(`kind.${item.detail}` as MessageKey) : item.detail,
-          group: item.kind === "layer" ? item.group : t(item.kind === "composition" ? "ui.mention.compositions" : "ui.mention.footage"),
-          icon: item.kind === "layer" ? "layers" : item.kind === "composition" ? "movie" : "file",
-        }))
-      : suggestion?.kind === "command"
-        ? commands.map((command) => ({ key: command.name, label: `/${command.name}`, detail: t(command.description) }))
-        : options.map((option) => ({ key: option.value, label: option.label, detail: option.detail, selected: option.selected }));
+  const isAvailable = (command: Command) => command.available?.(context) !== false;
+  const commands = suggestion?.kind === "command" ? COMMANDS.filter((command) => isAvailable(command) && command.name.startsWith(suggestion.query.toLowerCase())) : [];
+  const options = suggestion?.kind === "argument" && isAvailable(suggestion.command) ? matchOptions(suggestion.command.options!(context), suggestion.query) : [];
+
+  const pickerRows = (): PickerRow[] => {
+    switch (suggestion?.kind) {
+      case "mention":
+        return candidates.map((item) => mentionRow(item, t));
+      case "command":
+        return commands.map((command) => ({ key: command.name, label: `/${command.name}`, detail: t(command.description) }));
+      case "argument":
+        return options.map((option) => ({ key: option.value, label: option.label, detail: option.detail, selected: option.selected }));
+      default:
+        return [];
+    }
+  };
+  const rows = pickerRows();
+  const activeRow = Math.min(active, rows.length - 1);
 
   const reset = () => {
     setText("");
@@ -105,10 +118,10 @@ export function Composer() {
     reset();
   };
 
-  const focusEnd = (value: string) => {
+  const focusAt = (caret: number) => {
     requestAnimationFrame(() => {
       area.current?.focus();
-      area.current?.setSelectionRange(value.length, value.length);
+      area.current?.setSelectionRange(caret, caret);
     });
   };
 
@@ -132,11 +145,7 @@ export function Composer() {
     setText(next);
     setMentions((current) => [...current.filter((mention) => mention.label !== item.name), { label: item.name, reference: item.reference }]);
     setSuggestion(null);
-    const caret = start + inserted.length;
-    requestAnimationFrame(() => {
-      area.current?.focus();
-      area.current?.setSelectionRange(caret, caret);
-    });
+    focusAt(start + inserted.length);
   };
 
   const pick = (index: number) => {
@@ -153,7 +162,7 @@ export function Composer() {
       setText(next);
       setSuggestion({ kind: "argument", command, query: "" });
       setActive(0);
-      focusEnd(next);
+      focusAt(next.length);
     } else if (suggestion?.kind === "argument") {
       execute(suggestion.command, options[index]!.value);
     }
@@ -163,7 +172,7 @@ export function Composer() {
     const match = text.trim().match(/^\/(\S+)(?:\s+(.*))?$/);
     const command = match ? findCommand(match[1]!) : undefined;
     if (!match || !command) return false;
-    if (command.available?.(context) === false) return true;
+    if (!isAvailable(command)) return true;
     if (!command.options) {
       execute(command, null);
       return true;
@@ -189,7 +198,7 @@ export function Composer() {
       }
       if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
         event.preventDefault();
-        pick(Math.min(active, rows.length - 1));
+        pick(activeRow);
         return;
       }
     }
@@ -209,13 +218,14 @@ export function Composer() {
   };
 
   const pending = [...agent.pendingNow, ...agent.queue];
-  const question = agent.session?.transcript.find((entry) => entry.kind === "tool" && entry.status === "awaiting_answer");
-  const approval = agent.session?.transcript.find((entry) => entry.kind === "tool" && entry.status === "awaiting_approval");
+  const toolWith = (status: ToolStatus) => agent.session?.transcript.find((entry): entry is ToolItem => entry.kind === "tool" && entry.status === status);
+  const question = toolWith("awaiting_answer");
+  const approval = toolWith("awaiting_approval");
 
   return (
     <div className="composer-area">
-      {approval && approval.kind === "tool" && <ApprovalCard key={approval.id} item={approval} />}
-      {question && question.kind === "tool" && <QuestionCard key={question.id} item={question} />}
+      {approval && <ApprovalCard key={approval.id} item={approval} />}
+      {question && <QuestionCard key={question.id} item={question} />}
       {pending.length > 0 && (
         <div className="pending">
           {pending.map((message) => (
@@ -226,7 +236,7 @@ export function Composer() {
           ))}
         </div>
       )}
-      {suggestion && rows.length > 0 && <Picker rows={rows} active={Math.min(active, rows.length - 1)} onPick={pick} onHover={setActive} />}
+      {suggestion && rows.length > 0 && <Picker rows={rows} active={activeRow} onPick={pick} onHover={setActive} />}
       <div
         className={`composer${readOnly ? " is-disabled" : ""}`}
         onMouseDown={(event) => {

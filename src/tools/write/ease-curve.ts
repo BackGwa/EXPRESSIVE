@@ -1,7 +1,7 @@
 import type { Property } from "aftereffects";
 import { ae } from "../../ae/host";
 import { pathOf, resolveProperty, targetComp } from "../../ae/paths";
-import { compTime } from "../../ae/time";
+import { compTime, halfFrame } from "../../ae/time";
 import { valueType } from "../../ae/values";
 import description from "../../prompts/tools/set_ease_curve.md";
 import { propertyLabel } from "../describe";
@@ -26,11 +26,15 @@ function readCurve(input: Input): Curve {
   return { x1: x1!, y1: y1!, x2: x2!, y2: y2! };
 }
 
+const COLOR_SPEED_SCALE = 255;
+
 function changes(prop: Property, from: unknown, to: unknown): number[] {
   if (typeof from === "number" && typeof to === "number") return [to - from];
   const a = from as number[];
   const b = to as number[];
-  if (prop.isSpatial) return [Math.sqrt(a.reduce((sum, value, index) => sum + (b[index]! - value) ** 2, 0))];
+  const distance = Math.sqrt(a.reduce((sum, value, index) => sum + (b[index]! - value) ** 2, 0));
+  if (prop.isSpatial) return [distance];
+  if (valueType(prop) === "color") return [distance * COLOR_SPEED_SCALE];
   return a.map((value, index) => b[index]! - value);
 }
 
@@ -115,7 +119,10 @@ export const setEaseCurve: ToolDefinition = {
         if (type === "custom" || type === "none" || type === "text_document" || type === "marker" || type === "shape") {
           throw new ToolError("not_easeable", `"${prop.name}" holds ${type} values, whose speed cannot follow a curve.`);
         }
-        const keys = segmentKeys(prop, from, to, 0.5 / comp.frameRate);
+        if ((prop.isSpatial || type === "color") && (curve.y1 < 0 || curve.y2 > 1)) {
+          throw new ToolError("overshoot_not_possible", `"${prop.name}" moves along a single path, so its speed cannot go backwards to anticipate or overshoot.`, "Keep y1 at 0 or above and y2 at 1 or below, or separate the dimensions of a position first.");
+        }
+        const keys = segmentKeys(prop, from, to, halfFrame(comp));
         if (keys.length === 0) throw new ToolError("no_segments", `"${prop.name}" has no pair of keyframes in that range.`, "Call get_keyframes to see the keyframe times.");
         return { prop, comp, keys };
       });

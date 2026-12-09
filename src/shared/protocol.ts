@@ -1,8 +1,7 @@
-import type { Attachment, ContextChips, TranscriptItem } from "../agent/transcript";
+import type { Attachment, TranscriptItem } from "../agent/transcript";
 import type { Language } from "../i18n";
-import type { HistoryEntry, ToolSpec } from "../providers/provider";
+import type { Effort, HistoryEntry, ToolSpec } from "../providers/provider";
 import type { ToolAccess, ToolFeature, ToolOutcome, ToolStage } from "../tools/types";
-import type { Effort } from "../providers/provider";
 import type { ConnectorConfig, Settings, ThemeSetting } from "./settings";
 
 export interface HostTool extends ToolSpec {
@@ -56,11 +55,6 @@ export interface HostTheme {
   border: string;
   accent: string;
   accentHover: string;
-}
-
-export interface CapturedContext {
-  text: string;
-  chips: ContextChips;
 }
 
 export interface ProjectInfo {
@@ -122,7 +116,7 @@ export interface SessionRecord {
 export interface HostApi {
   hello(): { locale: string; version: string; platform: "darwin" | "win32"; tools: HostTool[]; theme: HostTheme };
   theme(mode: ThemeSetting): HostTheme;
-  captureContext(): CapturedContext | null;
+  captureContext(): string;
   checkStorage(): StorageCheck;
   captureEnvironment(): EnvironmentValues;
   listMentionables(query: string): MentionItem[];

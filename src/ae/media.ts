@@ -1,6 +1,7 @@
-import type { CompItem, FolderItem, FootageItem, Item, Layer, Property, PropertyGroup, TextDocument } from "aftereffects";
+import type { CompItem, FolderItem, FootageItem, Item, Property, PropertyGroup, TextDocument } from "aftereffects";
 import { ToolError } from "../tools/errors";
 import { ae, findItem, isComp, isFolder, isFootage, itemKind, project } from "./host";
+import { transformProperty } from "./paths";
 import { renderCompFrame, type RenderedImage } from "./render";
 import { round } from "./time";
 
@@ -94,19 +95,23 @@ export function checkRegion(item: MediaItem, region: Region): void {
   }
 }
 
-function transformProperty(layer: Layer, matchName: string): Property {
-  const group = layer.property("ADBE Transform Group") as PropertyGroup;
-  return group.property(matchName) as Property;
-}
-
 function setVector(prop: Property, values: number[], fill: number): void {
   const current = prop.value as number[];
   prop.setValue(current.map((_, index) => values[index] ?? fill));
 }
 
+export function defaultTime(item: MediaItem): number {
+  return isComp(item) ? item.time : 0;
+}
+
+function renderableTime(item: MediaItem, seconds: number): number {
+  if (isStill(item)) return 0;
+  return Math.min(seconds, item.duration - 1 / item.frameRate);
+}
+
 function place(comp: CompItem, item: MediaItem, sourceTime: number, region: Region, box: Region): void {
   const layer = comp.layers.add(item);
-  layer.startTime = -sourceTime;
+  layer.startTime = -renderableTime(item, sourceTime);
   const scale = (box.width / region.width) * 100;
   setVector(transformProperty(layer, "ADBE Anchor Point"), [region.x, region.y], 0);
   setVector(transformProperty(layer, "ADBE Position"), [box.x, box.y], 0);
@@ -124,12 +129,12 @@ function label(comp: CompItem, text: string, x: number, y: number): void {
   setVector(transformProperty(layer, "ADBE Position"), [x, y], 0);
 }
 
-async function renderComposite(name: string, width: number, height: number, frameRate: number, build: (comp: CompItem) => void): Promise<RenderedImage> {
-  const comp = project().items.addComp(name, Math.max(4, Math.round(width)), Math.max(4, Math.round(height)), 1, 1, frameRate > 0 ? frameRate : 30);
+async function renderComposite(name: string, width: number, height: number, source: MediaItem, draft: boolean, build: (comp: CompItem) => void): Promise<RenderedImage> {
+  const comp = project().items.addComp(name, Math.max(4, Math.round(width)), Math.max(4, Math.round(height)), 1, 1, source.frameRate > 0 ? source.frameRate : 30);
   comp.bgColor = [0, 0, 0];
   try {
     build(comp);
-    return await renderCompFrame(comp, 0, false);
+    return await renderCompFrame(comp, 0, draft);
   } finally {
     comp.remove();
   }
@@ -139,10 +144,10 @@ export async function renderMediaFrame(item: MediaItem, seconds: number, crop: R
   const region = crop ?? { x: 0, y: 0, width: item.width, height: item.height };
   const fit = MAX_EDGE / Math.max(region.width, region.height);
   const scale = crop ? Math.min(fit, 8) : Math.min(fit, 1);
-  if (isComp(item) && !crop && scale === 1) return renderCompFrame(item, seconds, draft);
+  if (isComp(item) && !crop && scale === 1) return renderCompFrame(item, renderableTime(item, seconds), draft);
   const width = region.width * scale;
   const height = region.height * scale;
-  return renderComposite("EXPRESSIVE frame", width, height, item.frameRate, (comp) => {
+  return renderComposite("EXPRESSIVE frame", width, height, item, draft, (comp) => {
     place(comp, item, seconds, region, { x: 0, y: 0, width, height });
   });
 }
@@ -172,7 +177,7 @@ export async function renderMediaGrid(item: MediaItem, times: number[], columns?
   const cellWidth = Math.floor(Math.min(MAX_EDGE / cols, (MAX_EDGE / rows - LABEL_BAND) / aspect, item.width));
   const cellHeight = Math.round(cellWidth * aspect);
   const full = { x: 0, y: 0, width: item.width, height: item.height };
-  return renderComposite("EXPRESSIVE grid", cols * cellWidth, rows * (cellHeight + LABEL_BAND), item.frameRate, (comp) => {
+  return renderComposite("EXPRESSIVE grid", cols * cellWidth, rows * (cellHeight + LABEL_BAND), item, false, (comp) => {
     times.forEach((time, index) => {
       const x = (index % cols) * cellWidth;
       const y = Math.floor(index / cols) * (cellHeight + LABEL_BAND);

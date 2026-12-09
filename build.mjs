@@ -37,7 +37,7 @@ const stampBuild = {
 };
 
 const builds = [
-  { ...shared, entryPoints: ["src/host/main.ts"], outfile: `${outdir}/host.js`, external: ["uxp", "aftereffects", "os", "fs"] },
+  { ...shared, entryPoints: ["src/host/main.ts"], outfile: `${outdir}/host.js`, external: ["uxp", "aftereffects", "os"] },
   { ...shared, entryPoints: ["src/web/main.tsx"], outfile: `${outdir}/ui/app.js`, plugins: [stampBuild] },
 ];
 
@@ -48,7 +48,7 @@ if (watch) {
   await writeNotices(results.flatMap((result) => Object.keys(result.metafile.inputs)));
 }
 
-async function packageRoot(input) {
+function packageRoot(input) {
   const marker = "node_modules/";
   const at = input.lastIndexOf(marker);
   if (at < 0) return null;
@@ -71,7 +71,7 @@ async function licenseText(root, manifest) {
 }
 
 async function writeNotices(inputs) {
-  const roots = [...new Set((await Promise.all(inputs.map(packageRoot))).filter(Boolean))];
+  const roots = [...new Set(inputs.map(packageRoot).filter(Boolean))];
   const packages = [];
   for (const root of roots) {
     const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
