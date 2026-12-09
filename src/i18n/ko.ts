@@ -162,6 +162,8 @@ export const ko: Record<MessageKey, string> = {
   "tool.split_shapes": "{target} 조각으로 분리",
   "approval.split_shapes": "셰이프 분리 승인",
   "op.split_shapes": "{target}: 조각으로 분리",
+  "ui.mode.askDescription": "수정 전 승인 요청",
+  "ui.mode.bypassDescription": "승인 없이 실행",
   "ui.newChat": "새 대화",
   "ui.settings": "설정",
   "ui.sessions": "대화 목록",

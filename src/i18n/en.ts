@@ -160,6 +160,8 @@ export const en = {
   "tool.split_shapes": "Split {target} into pieces",
   "approval.split_shapes": "Approve splitting shapes",
   "op.split_shapes": "{target}: split into pieces",
+  "ui.mode.askDescription": "Ask before edits",
+  "ui.mode.bypassDescription": "Run without asking",
   "ui.newChat": "New chat",
   "ui.settings": "Settings",
   "ui.sessions": "Chats",

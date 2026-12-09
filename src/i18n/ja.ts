@@ -162,6 +162,8 @@ export const ja: Record<MessageKey, string> = {
   "tool.split_shapes": "{target} をパーツに分割",
   "approval.split_shapes": "シェイプの分割を承認",
   "op.split_shapes": "{target}: パーツに分割",
+  "ui.mode.askDescription": "編集前に確認",
+  "ui.mode.bypassDescription": "確認せずに実行",
   "ui.newChat": "新しいチャット",
   "ui.settings": "設定",
   "ui.sessions": "チャット",

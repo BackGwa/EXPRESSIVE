@@ -714,6 +714,16 @@ textarea {
   background-color: var(--hover);
 }
 
+.dropdown-item-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.dropdown-item-description {
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+}
+
 .dropdown-trigger-value {
   color: var(--text-muted);
 }

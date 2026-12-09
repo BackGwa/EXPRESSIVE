@@ -171,8 +171,8 @@ export function Composer() {
         <Dropdown<PermissionMode>
           value={app.settings.permissionMode}
           options={[
-            { value: "ask", label: t("ui.mode.ask") },
-            { value: "bypass", label: t("ui.mode.bypass") },
+            { value: "ask", label: t("ui.mode.ask"), description: t("ui.mode.askDescription") },
+            { value: "bypass", label: t("ui.mode.bypass"), description: t("ui.mode.bypassDescription") },
           ]}
           onChange={(value) => void controller.updateSettings({ permissionMode: value })}
         />

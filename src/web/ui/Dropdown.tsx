@@ -6,6 +6,7 @@ import { usePresence } from "./presence";
 export interface DropdownOption<T extends string> {
   value: T;
   label: string;
+  description?: string;
 }
 
 export function Dropdown<T extends string>({ value, options, onChange, placement = "up", className = "" }: { value: T; options: DropdownOption<T>[]; onChange: (value: T) => void; placement?: "up" | "down"; className?: string }) {
@@ -40,7 +41,10 @@ export function Dropdown<T extends string>({ value, options, onChange, placement
                 onChange(option.value);
               }}
             >
-              <span>{option.label}</span>
+              <span className="dropdown-item-text">
+                <span>{option.label}</span>
+                {option.description && <span className="dropdown-item-description">{option.description}</span>}
+              </span>
               {option.value === value && <Icon name="check" size={12} />}
             </Pressable>
           ))}
