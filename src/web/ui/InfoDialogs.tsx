@@ -1,12 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
-import type { ContextSnapshot } from "../../ae/context";
+import { useEffect, useState } from "react";
+import type { ContextChips } from "../../agent/transcript";
+import { compactionTrigger } from "../../shared/settings";
+import { chipText } from "../chips";
+import { contextUsed } from "../context";
 import type { MessageKey } from "../../i18n";
 import type { Diagnosis, PanelDialog } from "../controller";
 import { Dialog } from "./Dialog";
 import { Icon } from "./icons";
 import { useAgentState, useAppState, useController, useT } from "./store";
-
-const LAYER_KINDS = ["text", "shape", "camera", "light", "null", "precomp", "adjustment", "solid", "footage", "placeholder"];
 
 function useCompact(): (value: number) => string {
   const app = useAppState();
@@ -14,114 +15,65 @@ function useCompact(): (value: number) => string {
   return (value) => format.format(value);
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="info-row">
-      <span className="info-key">{label}</span>
-      <span className="info-value">{children}</span>
-    </div>
-  );
-}
-
-function ContextTokens() {
-  const t = useT();
-  const app = useAppState();
-  const agent = useAgentState();
-  const compact = useCompact();
-  const used = agent.session?.contextTokens ?? 0;
-  const total = app.models.find((option) => option.id === app.settings.model)?.contextWindow ?? null;
-  return (
-    <>
-      <div className="info-section">{t("info.contextTokens")}</div>
-      <div className="info-row">
-        <span className="info-value">
-          {total ? `${compact(used)} / ${compact(total)}` : compact(used)}
-          {total && <span className="info-meta"> {Math.round((used / total) * 100)}%</span>}
-          {total && (
-            <span className="info-bar">
-              <i style={{ width: `${Math.min(100, (used / total) * 100)}%` }} />
-            </span>
-          )}
-        </span>
-      </div>
-    </>
-  );
-}
-
 function ContextBody() {
   const t = useT();
   const controller = useController();
-  const [snapshot, setSnapshot] = useState<ContextSnapshot | null>(null);
-  useEffect(() => {
-    void controller.contextSnapshot().then(setSnapshot);
-  }, []);
-  if (!snapshot) return <span className="spinner" />;
-  const kind = (value: string) => (LAYER_KINDS.includes(value) ? t(`kind.${value}` as MessageKey) : value);
-  const comp = snapshot.active_comp;
-  return (
-    <>
-      <Row label={t("info.comp")}>
-        {comp ? (
-          <>
-            {comp.name}
-            <span className="info-meta"> {comp.width}×{comp.height} · {comp.frame_rate}fps</span>
-          </>
-        ) : (
-          t("info.none")
-        )}
-      </Row>
-      {snapshot.current_time && (
-        <Row label={t("info.time")}>
-          {snapshot.current_time.seconds}s<span className="info-meta"> {snapshot.current_time.frame}f</span>
-        </Row>
-      )}
-      {snapshot.work_area && <Row label={t("info.workArea")}>{`${snapshot.work_area.start}s – ${snapshot.work_area.end}s`}</Row>}
-      {comp ? (
-        <>
-          <Row label={t("info.layers")}>
-            {snapshot.selected_layers.length === 0
-              ? t("info.none")
-              : snapshot.selected_layers.map((layer) => (
-                  <span key={layer.layer_id} className="info-line">
-                    {layer.name}
-                    <span className="info-meta"> {kind(layer.kind)}</span>
-                  </span>
-                ))}
-          </Row>
-          <Row label={t("info.properties")}>
-            {snapshot.selected_properties.length === 0
-              ? t("info.none")
-              : snapshot.selected_properties.map((property, index) => (
-                  <span key={index} className="info-line">
-                    {property.display}
-                    {property.selected_key_times && property.selected_key_times.length > 0 && <span className="info-meta"> {t("info.keys", { count: property.selected_key_times.length })}</span>}
-                  </span>
-                ))}
-          </Row>
-        </>
-      ) : (
-        <Row label={t("info.items")}>
-          {snapshot.selected_items.length === 0 ? t("info.none") : snapshot.selected_items.map((item) => <span key={item.item_id} className="info-line">{item.name}</span>)}
-        </Row>
-      )}
-      <ContextTokens />
-    </>
-  );
-}
-
-function UsageBody() {
-  const t = useT();
+  const app = useAppState();
   const agent = useAgentState();
   const compact = useCompact();
-  const usage = agent.session?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 };
+  const [chips, setChips] = useState<ContextChips | null>(null);
+
+  useEffect(() => {
+    void controller.refreshContext();
+    void controller.captureContext().then((context) => setChips(context?.chips ?? null));
+  }, []);
+
+  const parts = app.contextParts;
+  const model = app.models.find((option) => option.id === app.settings.model);
+  const total = model?.contextWindow ?? null;
+  if (app.contextError) return <div className="info-meta">{app.contextError}</div>;
+  if (!parts) return <span className="spinner" />;
+  if (!total) return <div className="info-meta">{t("info.none")}</div>;
+
+  const fixed = parts.system + parts.instructions + parts.tools;
+  const used = contextUsed(parts, agent.session?.contextTokens ?? 0);
+  const segments = [
+    { key: "messages", label: t("info.messages"), value: used - fixed },
+    { key: "tools", label: t("info.tools"), value: parts.tools },
+    { key: "system", label: t("info.system"), value: parts.system },
+    { key: "instructions", label: t("info.instructions"), value: parts.instructions },
+  ];
+  const percent = (value: number) => `${((value / total) * 100).toFixed(1)}%`;
+  const context = chips ? chipText(chips) : "";
+  const trigger = compactionTrigger(model, app.settings.compactionRatio);
+
   return (
     <>
-      <Row label={t("info.input")}>{compact(usage.input)}</Row>
-      <Row label={t("info.output")}>{compact(usage.output)}</Row>
-      <Row label={t("info.cacheRead")}>{compact(usage.cacheRead)}</Row>
-      <Row label={t("info.cacheWrite")}>{compact(usage.cacheWrite)}</Row>
-      <Row label={t("info.requests")}>{usage.requests}</Row>
-      <ContextTokens />
+      <div className="context-summary">
+        <span>{t("info.used", { percent: Math.round((used / total) * 100) })}</span>
+        <span className="info-meta">{`${compact(used)} / ${compact(total)}`}</span>
+      </div>
+      <div className="context-bar">
+        {segments.map((segment) => (
+          <i key={segment.key} className={`context-${segment.key}`} style={{ width: percent(segment.value) }} />
+        ))}
+      </div>
+      {segments.map((segment) => (
+        <div key={segment.key} className="context-row">
+          <span className={`context-swatch context-${segment.key}`} />
+          <span className="grow">{segment.label}</span>
+          <span className="context-value">{compact(segment.value)}</span>
+          <span className="context-percent">{percent(segment.value)}</span>
+        </div>
+      ))}
+      <div className="context-row">
+        <span className="context-swatch context-free" />
+        <span className="grow">{t("info.free")}</span>
+        <span className="context-value">{compact(total - used)}</span>
+        <span className="context-percent">{percent(total - used)}</span>
+      </div>
+      {context && <div className="context-ae">{context}</div>}
+      {trigger && <div className="context-foot">{t("info.untilCompaction", { tokens: compact(Math.max(0, trigger - used)) })}</div>}
     </>
   );
 }
@@ -157,15 +109,15 @@ function DoctorBody() {
   );
 }
 
-const TITLES: Record<Exclude<PanelDialog, "key">, MessageKey> = { context: "info.context", usage: "info.usage", doctor: "info.doctor" };
+const TITLES: Record<Exclude<PanelDialog, "key">, MessageKey> = { context: "info.context", doctor: "info.doctor" };
 
 export function InfoDialogs({ dialog, onClose }: { dialog: PanelDialog | null; onClose: () => void }) {
   const t = useT();
   return (
     <>
-      {(["context", "usage", "doctor"] as const).map((name) => (
+      {(["context", "doctor"] as const).map((name) => (
         <Dialog key={name} open={dialog === name} title={t(TITLES[name])} onClose={onClose}>
-          {name === "context" ? <ContextBody /> : name === "usage" ? <UsageBody /> : <DoctorBody />}
+          {name === "context" ? <ContextBody /> : <DoctorBody />}
         </Dialog>
       ))}
     </>

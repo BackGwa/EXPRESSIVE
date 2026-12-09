@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ContextChips, Mention, ToolItem, TranscriptItem } from "../../agent/transcript";
+import type { Mention, ToolItem, TranscriptItem } from "../../agent/transcript";
 import { copyText } from "../clipboard";
 import { AttachmentTile } from "./AttachmentTile";
 import { Icon } from "./icons";
@@ -40,16 +40,11 @@ function CopyButton({ text }: { text: () => string }) {
   );
 }
 
-function withMentions(text: string, mentions: Mention[] | undefined) {
-  const labels = (mentions ?? []).map((mention) => `@${mention.label}`).sort((a, b) => b.length - a.length);
+function withMentions(text: string, mentions: Mention[]) {
+  const labels = mentions.map((mention) => `@${mention.label}`).sort((a, b) => b.length - a.length);
   if (labels.length === 0) return text;
   const pattern = new RegExp(`(${labels.map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
   return text.split(pattern).map((part, index) => (labels.includes(part) ? <span key={index} className="mention">{part}</span> : part));
-}
-
-function chipText(chips: ContextChips): string {
-  const layers = chips.layers.length > 2 ? [...chips.layers.slice(0, 2), `+${chips.layers.length - 2}`] : chips.layers;
-  return [chips.comp, ...layers, chips.time].filter(Boolean).join(" · ");
 }
 
 function UserMessage({ item, editing, canEdit, onEdit, onCancel }: { item: Extract<TranscriptItem, { kind: "user" }>; editing: boolean; canEdit: boolean; onEdit: () => void; onCancel: () => void }) {
@@ -91,7 +86,6 @@ function UserMessage({ item, editing, canEdit, onEdit, onCancel }: { item: Extra
         </div>
       )}
       <div className="bubble">{withMentions(item.text, item.mentions)}</div>
-      {item.chips && chipText(item.chips) && <div className="context-line">{chipText(item.chips)}</div>}
       <div className="message-actions">
         <CopyButton text={() => item.text} />
         {canEdit && (

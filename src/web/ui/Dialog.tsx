@@ -7,7 +7,7 @@ import { useT } from "./store";
 
 const openDialogs: object[] = [];
 
-export function Dialog({ open, title, onClose, footer, children }: { open: boolean; title: string; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
+export function Dialog({ open, title, onClose, footer, size = "default", children }: { open: boolean; title: string; onClose: () => void; footer?: ReactNode; size?: "default" | "large"; children: ReactNode }) {
   const t = useT();
   const presence = usePresence(open);
   const close = useRef(onClose);
@@ -32,7 +32,7 @@ export function Dialog({ open, title, onClose, footer, children }: { open: boole
   const layer = (
     <div className={`dialog-layer${presence.visible ? " is-open" : ""}`}>
       <div className="dialog-scrim" onClick={onClose} />
-      <div className="dialog" role="dialog" aria-label={title}>
+      <div className={`dialog${size === "large" ? " dialog-large" : ""}`} role="dialog" aria-label={title}>
         <div className="dialog-head">
           <span className="dialog-title">{title}</span>
           <Pressable className="icon-button" label={t("ui.close")} onPress={onClose}>

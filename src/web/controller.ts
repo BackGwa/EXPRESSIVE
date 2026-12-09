@@ -2,16 +2,15 @@ import { Agent } from "../agent/agent";
 import type { Attachment, Mention } from "../agent/transcript";
 import { resolveLanguage, translator, type Language, type Translate } from "../i18n";
 import { provider } from "../providers";
-import { EFFORTS, type ModelOption } from "../providers/provider";
-import type { ContextSnapshot } from "../ae/context";
-import type { HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
+import type { ContextBreakdown, ModelOption } from "../providers/provider";
+import type { CapturedContext, HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
 import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
 import { callHost, onHostEvent } from "./host";
 import { runStage } from "./stages";
 
 export type View = "chat" | "settings";
 
-export type PanelDialog = "key" | "context" | "usage" | "doctor";
+export type PanelDialog = "key" | "context" | "doctor";
 
 export interface Diagnosis {
   keyTail: string | null;
@@ -34,6 +33,8 @@ export interface AppState {
   drawerOpen: boolean;
   dialog: PanelDialog | null;
   error: string | null;
+  contextParts: ContextBreakdown | null;
+  contextError: string | null;
 }
 
 const THEME_VARIABLES: Record<keyof HostTheme, string> = {
@@ -75,8 +76,11 @@ export class Controller {
     drawerOpen: false,
     dialog: null,
     error: null,
+    contextParts: null,
+    contextError: null,
   };
   private readonly listeners = new Set<() => void>();
+  private contextRequest = 0;
 
   constructor() {
     this.agent = new Agent({
@@ -100,7 +104,7 @@ export class Controller {
     onHostEvent((event) => {
       if (event.name !== "panel_shown") return;
       void this.refreshProject();
-      void callHost("theme").then(applyTheme);
+      void this.refreshTheme();
     });
   }
 
@@ -121,10 +125,10 @@ export class Controller {
       applyTheme(hello.theme);
       this.tools = hello.tools;
       this.locale = hello.locale;
-      const stored = await callHost("loadSettings");
-      const settings = { ...stored, effort: EFFORTS.includes(stored.effort) ? stored.effort : DEFAULT_SETTINGS.effort };
+      const settings = await callHost("loadSettings");
       this.apiKey = await callHost("loadApiKey");
       this.update({ settings, hasApiKey: !!this.apiKey, apiKeyTail: this.apiKey?.slice(-4) ?? null, language: resolveLanguage(settings.language, this.locale), ready: true });
+      if (settings.theme !== "system") await this.refreshTheme();
       await this.refreshProject();
       await this.loadModels();
     } catch (error) {
@@ -142,6 +146,7 @@ export class Controller {
       this.update({ models, error: null });
       const current = models.find((option) => option.id === this.state.settings.model);
       if (!current && models[0]) await this.updateSettings({ model: models[0].id });
+      else void this.refreshContext();
     } catch (error) {
       this.update({ models: [], error: error instanceof Error ? error.message : String(error) });
     }
@@ -165,8 +170,28 @@ export class Controller {
     this.update({ project, sessions: project.id ? await callHost("listSessions", project.id) : [] });
   }
 
-  contextSnapshot(): Promise<ContextSnapshot> {
-    return callHost("contextSnapshot");
+  async refreshTheme(): Promise<void> {
+    applyTheme(await callHost("theme", this.state.settings.theme));
+  }
+
+  async refreshContext(): Promise<void> {
+    const model = this.state.models.find((option) => option.id === this.state.settings.model);
+    const apiKey = this.apiKey;
+    const id = ++this.contextRequest;
+    if (!apiKey || !model) {
+      this.update({ contextParts: null, contextError: null });
+      return;
+    }
+    try {
+      const parts = await provider.measureContext({ apiKey, model, ...(await this.agent.contextParts()) });
+      if (id === this.contextRequest) this.update({ contextParts: parts, contextError: null });
+    } catch (error) {
+      if (id === this.contextRequest) this.update({ contextError: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  captureContext(): Promise<CapturedContext | null> {
+    return callHost("captureContext");
   }
 
   async diagnose(): Promise<Diagnosis> {
@@ -217,6 +242,7 @@ export class Controller {
   newChat(): void {
     this.agent.openSession(null);
     this.update({ drawerOpen: false, view: "chat" });
+    void this.refreshContext();
   }
 
   async openSession(id: string): Promise<void> {
@@ -225,6 +251,7 @@ export class Controller {
     const session = await callHost("loadSession", { projectId, id });
     if (session) this.agent.openSession(session);
     this.update({ drawerOpen: false, view: "chat" });
+    void this.refreshContext();
   }
 
   async setDrawer(open: boolean): Promise<void> {
@@ -243,6 +270,8 @@ export class Controller {
   async updateSettings(patch: Partial<Settings>): Promise<void> {
     const settings = { ...this.state.settings, ...patch };
     this.update({ settings, language: resolveLanguage(settings.language, this.locale) });
+    if (patch.model !== undefined || patch.globalInstructions !== undefined || patch.memoryEnabled !== undefined || patch.webAccess !== undefined) void this.refreshContext();
+    if (patch.theme !== undefined) void this.refreshTheme();
     await callHost("saveSettings", settings);
   }
 

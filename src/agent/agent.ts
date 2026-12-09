@@ -1,18 +1,22 @@
 import type { MessageKey } from "../i18n";
+import MEMORY_PROMPT from "../prompts/memory.md";
+import WEB_PROMPT from "../prompts/web.md";
 import SYSTEM_PROMPT from "../prompts/system.md";
 import { provider } from "../providers";
 import { ProviderError, type Effort, type ModelOption, type ToolCall, type ToolResultInput, type ToolSpec, type TurnEvent, type UserInput } from "../providers/provider";
 import type { CapturedContext, EnvironmentValues, HostTool, SessionRecord } from "../shared/protocol";
-import { effectiveEffort, type PermissionMode } from "../shared/settings";
+import { compactionTrigger, effectiveEffort, type PermissionMode } from "../shared/settings";
 import { readQuestions, type Answer } from "../tools/ask-user";
 import type { ToolOutcome, ToolStage } from "../tools/types";
 import { randomId } from "../util/id";
 import { changedKeys, renderEnvironment } from "./environment";
 import type { AppliedState, Attachment, Mention, ToolItem, ToolStatus, TranscriptItem, UserAnchor } from "./transcript";
 
+const WEB_TOOLS: ToolSpec = { name: "web", description: "", inputSchema: { type: "object" }, native: "web" };
+
 export interface AgentEnvironment {
   apiKey(): string | null;
-  preferences(): { model: string; effort: Effort; permissionMode: PermissionMode };
+  preferences(): { model: string; effort: Effort; compactionRatio: number; memoryEnabled: boolean; webAccess: boolean; permissionMode: PermissionMode };
   model(id: string): ModelOption | null;
   instructions(): string | null;
   tools(): HostTool[];
@@ -129,7 +133,7 @@ export class Agent {
     if (!found) return;
     const { index, item, anchor } = found;
     this.rewind(index, anchor.historyStart, anchor.before);
-    const message = await this.outgoing(text, item.attachments, item.mentions ?? []);
+    const message = await this.outgoing(text, item.attachments, item.mentions);
     void this.run(() => this.turn(message));
   }
 
@@ -139,6 +143,32 @@ export class Agent {
     if (!found) return;
     this.rewind(found.index + 1, found.anchor.historyEnd, found.anchor.after);
     void this.run(() => this.loop());
+  }
+
+  async contextParts(): Promise<{ system: string; environment: string | null; instructions: string | null; tools: ToolSpec[] }> {
+    const session = this.state.session;
+    if (session) {
+      return { system: session.systemPrompt, environment: session.baseEnvironment ? renderEnvironment(session.baseEnvironment) : null, instructions: session.baseInstructions, tools: session.tools };
+    }
+    const environment = await this.env.captureEnvironment().catch(() => null);
+    return { system: this.systemPrompt(), environment: environment ? renderEnvironment(environment) : null, instructions: this.env.instructions(), tools: this.toolSpecs() };
+  }
+
+  private systemPrompt(): string {
+    const { memoryEnabled, webAccess } = this.env.preferences();
+    return [SYSTEM_PROMPT, webAccess && WEB_PROMPT, memoryEnabled && MEMORY_PROMPT]
+      .filter((part): part is string => typeof part === "string")
+      .map((part) => part.trim())
+      .join("\n\n");
+  }
+
+  private toolSpecs(): ToolSpec[] {
+    const { memoryEnabled, webAccess } = this.env.preferences();
+    const specs: ToolSpec[] = this.env
+      .tools()
+      .filter((tool) => (memoryEnabled || tool.native !== "memory") && (webAccess || !tool.requiresWeb))
+      .map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...(tool.native ? { native: tool.native } : {}) }));
+    return webAccess ? [...specs, WEB_TOOLS] : specs;
   }
 
   private anchored(itemId: string): { index: number; item: Extract<TranscriptItem, { kind: "user" }>; anchor: UserAnchor } | null {
@@ -227,7 +257,7 @@ export class Agent {
     const now = Date.now();
     const preferences = this.env.preferences();
     const instructions = this.env.instructions();
-    const tools: ToolSpec[] = this.env.tools().map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...(tool.native ? { native: tool.native } : {}) }));
+    const tools = this.toolSpecs();
     const session: SessionRecord = {
       id: randomId(),
       projectId,
@@ -237,7 +267,7 @@ export class Agent {
       providerId: provider.id,
       model: preferences.model,
       effort: preferences.effort,
-      systemPrompt: SYSTEM_PROMPT,
+      systemPrompt: this.systemPrompt(),
       tools,
       baseInstructions: instructions,
       appliedInstructions: instructions,
@@ -303,6 +333,7 @@ export class Agent {
             apiKey,
             model,
             effort: effectiveEffort(model, session.effort),
+            compactionTrigger: compactionTrigger(model, preferences.compactionRatio),
             system: session.systemPrompt,
             environment: session.baseEnvironment ? renderEnvironment(session.baseEnvironment) : null,
             instructions: session.baseInstructions,
@@ -322,14 +353,6 @@ export class Agent {
       this.closeBlock();
       this.mutate((current) => {
         current.contextTokens = outcome.contextTokens;
-        const total = current.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 };
-        current.usage = {
-          input: total.input + outcome.usage.input,
-          output: total.output + outcome.usage.output,
-          cacheRead: total.cacheRead + outcome.usage.cacheRead,
-          cacheWrite: total.cacheWrite + outcome.usage.cacheWrite,
-          requests: total.requests + 1,
-        };
       });
 
       if (outcome.stop === "refusal") {

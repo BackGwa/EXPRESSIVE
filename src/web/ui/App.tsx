@@ -1,5 +1,6 @@
 import { Composer } from "./Composer";
 import { Drawer } from "./Drawer";
+import { Dialog } from "./Dialog";
 import { Icon } from "./icons";
 import { InfoDialogs } from "./InfoDialogs";
 import { KeyDialog } from "./KeyDialog";
@@ -23,18 +24,9 @@ export function App() {
       <InfoDialogs dialog={app.dialog} onClose={() => controller.setDialog(null)} />
     </>
   );
-  if (app.view === "settings") {
-    return (
-      <div className={`app lang-${app.language}`}>
-        <Settings />
-        {dialogs}
-      </div>
-    );
-  }
-
   const transcript = agent.session?.transcript ?? [];
   return (
-    <div className={`app lang-${app.language}`}>
+    <div className={`app lang-${app.language} text-${app.settings.textSize}`}>
       <div className="header">
         <Pressable className="icon-button" label={t("ui.sessions")} onPress={() => void controller.setDrawer(true)}>
           <Icon name="sidebarOpen" />
@@ -45,6 +37,9 @@ export function App() {
       <div className="main">{transcript.length > 0 && <Transcript items={transcript} running={agent.running} compact={app.settings.activityDisplay === "compact"} />}</div>
       <Composer />
       {drawer.mounted && <Drawer visible={drawer.visible} />}
+      <Dialog open={app.view === "settings"} size="large" title={t("ui.settings")} onClose={() => controller.setView("chat")}>
+        <Settings />
+      </Dialog>
       {dialogs}
     </div>
   );

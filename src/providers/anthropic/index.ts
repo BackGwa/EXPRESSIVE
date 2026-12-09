@@ -12,7 +12,7 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { ToolContent } from "../../tools/types";
 import type { ModelInfo } from "@anthropic-ai/sdk/resources/models";
-import { EFFORTS, ProviderError, type HistoryEntry, type ModelOption, type Provider, type StopKind, type ToolCall, type TurnEvent, type TurnOutcome, type TurnRequest, type UserInput } from "../provider";
+import { EFFORTS, ProviderError, type ContextBreakdown, type ContextRequest, type HistoryEntry, type ModelOption, type Provider, type StopKind, type ToolCall, type TurnEvent, type TurnOutcome, type TurnRequest, type UserInput } from "../provider";
 
 const PROVIDER_ID = "anthropic";
 const MAX_TOKENS = 64000;
@@ -118,21 +118,47 @@ function toProviderError(error: unknown): ProviderError {
   return new ProviderError("other", error instanceof Error ? error.message : String(error));
 }
 
+function systemBlocks(request: ContextRequest): BetaTextBlockParam[] {
+  const system: BetaTextBlockParam[] = [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }];
+  if (request.environment) system.push({ type: "text", text: request.environment });
+  if (request.instructions) system.push({ type: "text", text: request.instructions });
+  return system;
+}
+
+function toolDefinitions(request: ContextRequest): BetaToolUnion[] {
+  const model = request.model;
+  return request.tools.flatMap((tool): BetaToolUnion[] => {
+    if (tool.native === "memory") return [{ type: "memory_20250818", name: "memory" }];
+    if (tool.native === "web") return model.webTools ? (model.dynamicFiltering ? FILTERED_WEB_TOOLS : BASIC_WEB_TOOLS) : [];
+    return [{ name: tool.name, description: tool.description, input_schema: tool.inputSchema as Extract<BetaToolUnion, { input_schema: unknown }>["input_schema"] }];
+  });
+}
+
+async function measureContext(request: ContextRequest): Promise<ContextBreakdown> {
+  const client = new Anthropic({ apiKey: request.apiKey, dangerouslyAllowBrowser: true });
+  const messages: BetaMessageParam[] = [{ role: "user", content: "." }];
+  const count = async (system: BetaTextBlockParam[] | undefined, tools: BetaToolUnion[] | undefined) =>
+    (await client.beta.messages.countTokens({ model: request.model.id, messages, ...(system ? { system } : {}), ...(tools ? { tools } : {}) })).input_tokens;
+  const full = systemBlocks(request);
+  try {
+    const [base, system, instructions, tools] = await Promise.all([
+      count(undefined, undefined),
+      count(full.slice(0, 1), undefined),
+      count(full, undefined),
+      count(full, toolDefinitions(request)),
+    ]);
+    return { system: system - base, instructions: instructions - system, tools: tools - instructions };
+  } catch (error) {
+    throw toProviderError(error);
+  }
+}
+
 async function runTurn(request: TurnRequest, onEvent: (event: TurnEvent) => void): Promise<TurnOutcome> {
   const client = new Anthropic({ apiKey: request.apiKey, dangerouslyAllowBrowser: true });
   const model = request.model;
   const betas = [...(model.compaction ? [COMPACTION_BETA] : []), ...(model.fallback ? [FALLBACK_BETA] : [])];
-  const system: BetaTextBlockParam[] = [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }];
-  if (request.environment) system.push({ type: "text", text: request.environment });
-  if (request.instructions) system.push({ type: "text", text: request.instructions });
-  const tools: BetaToolUnion[] = [
-    ...request.tools.map((tool): BetaToolUnion =>
-      tool.native === "memory"
-        ? { type: "memory_20250818", name: "memory" }
-        : { name: tool.name, description: tool.description, input_schema: tool.inputSchema as Extract<BetaToolUnion, { input_schema: unknown }>["input_schema"] },
-    ),
-    ...(model.webTools ? (model.dynamicFiltering ? FILTERED_WEB_TOOLS : BASIC_WEB_TOOLS) : []),
-  ];
+  const system = systemBlocks(request);
+  const tools = toolDefinitions(request);
 
   try {
     const stream = client.beta.messages.stream(
@@ -145,7 +171,7 @@ async function runTurn(request: TurnRequest, onEvent: (event: TurnEvent) => void
         messages: request.history.map((item) => item.data as BetaMessageParam),
         ...(model.adaptiveThinking ? { thinking: { type: "adaptive" as const, display: "summarized" as const } } : {}),
         ...(request.effort && model.efforts.includes(request.effort) ? { output_config: { effort: request.effort } } : {}),
-        ...(model.compaction ? { context_management: { edits: [{ type: "compact_20260112" as const }] } } : {}),
+        ...(model.compaction ? { context_management: { edits: [{ type: "compact_20260112" as const, ...(request.compactionTrigger ? { trigger: { type: "input_tokens" as const, value: request.compactionTrigger } } : {}) }] } } : {}),
         cache_control: { type: "ephemeral" },
         ...(model.fallback ? { fallbacks: "default" as const } : {}),
       },
@@ -181,7 +207,6 @@ async function runTurn(request: TurnRequest, onEvent: (event: TurnEvent) => void
       stop: (message.stop_reason && STOP_KINDS[message.stop_reason]) || "end",
       toolCalls,
       contextTokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + usage.output_tokens,
-      usage: { input: usage.input_tokens, output: usage.output_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0 },
       refusalCategory: message.stop_reason === "refusal" ? (message.stop_details?.category ?? null) : null,
     };
   } catch (error) {
@@ -213,4 +238,5 @@ export const anthropicProvider: Provider = {
     return entry("system", { role: "system", content: `These environment values changed and now apply:\n\n${environment}` });
   },
   runTurn,
+  measureContext,
 };

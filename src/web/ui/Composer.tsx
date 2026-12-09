@@ -6,6 +6,7 @@ import type { PermissionMode } from "../../shared/settings";
 import { COMMANDS, findCommand, matchOption, type Command, type CommandContext } from "../commands";
 import { ApprovalCard } from "./ApprovalCard";
 import { AttachmentTile } from "./AttachmentTile";
+import { contextUsed } from "../context";
 import { ContextUsage } from "./ContextUsage";
 import { Dropdown } from "./Dropdown";
 import { Field } from "./Field";
@@ -190,10 +191,14 @@ export function Composer() {
         return;
       }
     }
-    if (event.key !== "Enter" || event.shiftKey) return;
+    if (event.key !== "Enter") return;
+    const modifier = event.metaKey || event.ctrlKey;
+    const sendNow = app.settings.sendKey === "enter" ? modifier && !event.shiftKey : modifier && event.shiftKey;
+    const send = app.settings.sendKey === "enter" ? !event.shiftKey : modifier;
+    if (!send) return;
     event.preventDefault();
     if (runTyped()) return;
-    submit(agent.running && (event.metaKey || event.ctrlKey));
+    submit(agent.running && sendNow);
   };
 
   const attach = async () => {
@@ -244,7 +249,7 @@ export function Composer() {
           <Pressable className="icon-button" label={t("ui.attach")} onPress={() => void attach()}>
             <Icon name="plus" />
           </Pressable>
-          <Field multiline autoGrow className="composer-input" placeholder={agent.running ? t("ui.sendNowHint") : t("ui.inputPlaceholder")} value={text} onChange={change} onKeyDown={onKeyDown} areaRef={area} onBlur={() => setSuggestion(null)} />
+          <Field multiline autoGrow className="composer-input" placeholder={agent.running ? t("ui.sendNowHint", { key: app.settings.sendKey === "enter" ? "⌘↩" : "⌘⇧↩" }) : t("ui.inputPlaceholder")} value={text} onChange={change} onKeyDown={onKeyDown} areaRef={area} onBlur={() => setSuggestion(null)} />
           {agent.running && !canSend ? (
             <Pressable className="icon-button icon-button-stop" label={t("ui.stop")} onPress={() => controller.agent.stop()}>
               <Icon name="stop" size={12} tone="inverse" />
@@ -266,7 +271,15 @@ export function Composer() {
           ]}
           onChange={(value) => void controller.updateSettings({ permissionMode: value })}
         />
-        {model?.contextWindow && <ContextUsage used={agent.session?.contextTokens ?? 0} total={model.contextWindow} language={app.language} />}
+        {model?.contextWindow && (
+          <ContextUsage
+            used={contextUsed(app.contextParts, agent.session?.contextTokens ?? 0)}
+            total={model.contextWindow}
+            language={app.language}
+            label={t("info.context")}
+            onOpen={() => controller.setDialog("context")}
+          />
+        )}
       </div>
     </div>
   );

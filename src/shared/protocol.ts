@@ -1,14 +1,14 @@
-import type { ContextSnapshot } from "../ae/context";
 import type { Attachment, ContextChips, TranscriptItem } from "../agent/transcript";
 import type { Language } from "../i18n";
 import type { HistoryEntry, ToolSpec } from "../providers/provider";
 import type { ToolAccess, ToolOutcome, ToolStage } from "../tools/types";
 import type { Effort } from "../providers/provider";
-import type { Settings } from "./settings";
+import type { Settings, ThemeSetting } from "./settings";
 
 export interface HostTool extends ToolSpec {
   access: ToolAccess;
   stage?: ToolStage;
+  requiresWeb?: boolean;
 }
 
 export interface HostTheme {
@@ -58,14 +58,6 @@ export interface MemoryFile {
   modified: number;
 }
 
-export interface SessionUsage {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-  requests: number;
-}
-
 export interface SessionRecord {
   id: string;
   projectId: string;
@@ -84,14 +76,12 @@ export interface SessionRecord {
   history: HistoryEntry[];
   transcript: TranscriptItem[];
   contextTokens: number;
-  usage?: SessionUsage;
 }
 
 export interface HostApi {
   hello(): { locale: string; tools: HostTool[]; theme: HostTheme };
-  theme(): HostTheme;
+  theme(mode: ThemeSetting): HostTheme;
   captureContext(): CapturedContext | null;
-  contextSnapshot(): ContextSnapshot;
   checkStorage(): StorageCheck;
   captureEnvironment(): EnvironmentValues;
   listMentionables(query: string): MentionItem[];

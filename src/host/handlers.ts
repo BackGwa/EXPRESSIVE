@@ -14,7 +14,7 @@ import { toErrorPayload } from "../tools/errors";
 import { findTool, TOOLS } from "../tools/registry";
 import { SERVER_TOOL_SUMMARIES } from "../tools/server";
 import type { ToolOutcome } from "../tools/types";
-import { readHostTheme } from "./theme";
+import { readHostTheme, themeFor } from "./theme";
 import { copyIntoData, outputFolder, outputFolderPath } from "./files";
 import { dataFolder } from "../storage/files";
 
@@ -63,15 +63,14 @@ export const handlers: Handlers = {
   hello: () => ({
     theme: readHostTheme(),
     locale: ae.app.isoLanguage,
-    tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, access: tool.access, ...(tool.stage ? { stage: tool.stage } : {}), ...(tool.native ? { native: tool.native } : {}) })),
+    tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, access: tool.access, ...(tool.stage ? { stage: tool.stage } : {}), ...(tool.native ? { native: tool.native } : {}), ...(tool.requiresWeb ? { requiresWeb: true } : {}) })),
   }),
-  theme: () => readHostTheme(),
+  theme: (mode) => themeFor(mode),
   captureContext: () => {
     const snapshot = captureContext();
     return { text: renderContext(snapshot), chips: chipsOf(snapshot) };
   },
   captureEnvironment: () => captureEnvironment(),
-  contextSnapshot: () => captureContext(),
   checkStorage: async () => ({ data: await writable(() => dataFolder([])), output: await writable(outputFolder), outputPath: outputFolderPath() }),
   listMentionables: (query) => listMentionables(query),
   describeTool: ({ name, input, language }) => {

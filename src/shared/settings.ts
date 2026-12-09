@@ -5,11 +5,23 @@ export type PermissionMode = "ask" | "bypass";
 
 export type ActivityDisplay = "detailed" | "compact";
 
+export type ThemeSetting = "system" | "light" | "dark";
+
+export type TextSize = "default" | "large";
+
+export type SendKey = "enter" | "modEnter";
+
 export interface Settings {
   model: string;
   effort: Effort;
+  compactionRatio: number;
+  memoryEnabled: boolean;
+  webAccess: boolean;
   permissionMode: PermissionMode;
   language: LanguageSetting;
+  theme: ThemeSetting;
+  textSize: TextSize;
+  sendKey: SendKey;
   globalInstructions: string;
   activityDisplay: ActivityDisplay;
 }
@@ -17,11 +29,25 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   model: "",
   effort: "medium",
+  compactionRatio: 0.5,
+  memoryEnabled: true,
+  webAccess: true,
   permissionMode: "ask",
   language: "system",
+  theme: "system",
+  textSize: "default",
+  sendKey: "enter",
   globalInstructions: "",
   activityDisplay: "compact",
 };
+
+export const COMPACTION_RATIOS = [0.5, 0.7, 0.9] as const;
+const MINIMUM_TRIGGER = 50000;
+
+export function compactionTrigger(model: ModelOption | null | undefined, ratio: number): number | null {
+  if (!model?.compaction || !model.contextWindow) return null;
+  return Math.max(MINIMUM_TRIGGER, Math.floor(model.contextWindow * ratio));
+}
 
 export function effectiveEffort(model: ModelOption | null | undefined, preferred: Effort): Effort | null {
   if (!model || model.efforts.length === 0) return null;

@@ -1,4 +1,5 @@
 import type { HostTheme } from "../shared/protocol";
+import type { ThemeSetting } from "../shared/settings";
 import { ae } from "../ae/host";
 
 const VARIABLES: Record<keyof HostTheme, string> = {
@@ -42,4 +43,10 @@ function fromAppTheme(): HostTheme {
 
 export function readHostTheme(): HostTheme {
   return fromVariables() ?? fromAppTheme();
+}
+
+export function themeFor(mode: ThemeSetting): HostTheme {
+  if (mode === "system") return readHostTheme();
+  const platform = require("os").platform() === "win32" ? "win32" : "darwin";
+  return PALETTES[platform][mode === "light" ? "light" : "darkest"]!;
 }

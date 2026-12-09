@@ -2,7 +2,7 @@ import type { Translate } from "../i18n";
 
 export type ToolAccess = "read" | "write" | "interaction" | "memory";
 
-export type NativeTool = "memory";
+export type NativeTool = "memory" | "web";
 
 export type ToolStage = "audio" | "colors" | "compare";
 
@@ -36,6 +36,7 @@ export interface ToolDefinition {
   access: ToolAccess;
   stage?: ToolStage;
   native?: NativeTool;
+  requiresWeb?: boolean;
   description: string;
   inputSchema: JsonSchema;
   summarize(input: Record<string, unknown>, t: Translate): string;

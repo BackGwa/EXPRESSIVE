@@ -1,6 +1,6 @@
 import type { MessageKey, Translate } from "../i18n";
 import type { Effort } from "../providers/provider";
-import { effectiveEffort, type PermissionMode } from "../shared/settings";
+import { COMPACTION_RATIOS, effectiveEffort, type PermissionMode } from "../shared/settings";
 import type { Controller } from "./controller";
 
 export interface CommandOption {
@@ -62,6 +62,23 @@ const effort: Command = {
   },
 };
 
+export function ratioLabel(ratio: number): string {
+  return `${Math.round(ratio * 100)}%`;
+}
+
+const autocompact: Command = {
+  name: "autocompact",
+  description: "command.autocompact",
+  options: ({ controller }) => {
+    const current = controller.getState().settings.compactionRatio;
+    return COMPACTION_RATIOS.map((ratio) => ({ value: String(ratio), label: ratioLabel(ratio), selected: ratio === current }));
+  },
+  run: ({ controller }, value) => {
+    const ratio = Number(value);
+    if ((COMPACTION_RATIOS as readonly number[]).includes(ratio)) void controller.updateSettings({ compactionRatio: ratio });
+  },
+};
+
 const PERMISSION_ARGUMENTS: Record<string, PermissionMode> = { approval: "ask", bypass: "bypass" };
 
 const permission: Command = {
@@ -108,13 +125,13 @@ const key: Command = {
   run: ({ controller }) => controller.setDialog("key"),
 };
 
-const dialogCommand = (name: "context" | "usage" | "doctor"): Command => ({
+const dialogCommand = (name: "context" | "doctor"): Command => ({
   name,
   description: `command.${name}` as MessageKey,
   run: ({ controller }) => controller.setDialog(name),
 });
 
-export const COMMANDS: readonly Command[] = [clear, resume, model, effort, permission, dialogCommand("context"), dialogCommand("usage"), key, dialogCommand("doctor"), settings];
+export const COMMANDS: readonly Command[] = [clear, resume, model, effort, permission, dialogCommand("context"), autocompact, key, dialogCommand("doctor"), settings];
 
 export function findCommand(name: string): Command | undefined {
   return COMMANDS.find((command) => command.name === name.toLowerCase());

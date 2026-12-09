@@ -36,7 +36,7 @@ export interface UserAnchor {
 export type ToolStatus = "preparing" | "awaiting_approval" | "awaiting_answer" | "running" | "done" | "failed" | "rejected" | "interrupted";
 
 export type TranscriptItem =
-  | { kind: "user"; id: string; text: string; chips: ContextChips | null; attachments: Attachment[]; mentions?: Mention[]; anchor?: UserAnchor }
+  | { kind: "user"; id: string; text: string; chips: ContextChips | null; attachments: Attachment[]; mentions: Mention[]; anchor?: UserAnchor }
   | { kind: "thinking"; id: string; text: string; startedAt: number; endedAt: number | null }
   | { kind: "text"; id: string; text: string }
   | {

@@ -65,26 +65,34 @@ export type TurnEvent =
 
 export type StopKind = "end" | "tool_use" | "max_tokens" | "refusal" | "pause";
 
-export interface TokenUsage {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-}
-
 export interface TurnOutcome {
   entry: HistoryEntry;
   stop: StopKind;
   toolCalls: ToolCall[];
   contextTokens: number;
-  usage: TokenUsage;
   refusalCategory: string | null;
+}
+
+export interface ContextRequest {
+  apiKey: string;
+  model: ModelOption;
+  system: string;
+  environment: string | null;
+  instructions: string | null;
+  tools: ToolSpec[];
+}
+
+export interface ContextBreakdown {
+  system: number;
+  instructions: number;
+  tools: number;
 }
 
 export interface TurnRequest {
   apiKey: string;
   model: ModelOption;
   effort: Effort | null;
+  compactionTrigger: number | null;
   system: string;
   environment: string | null;
   instructions: string | null;
@@ -113,4 +121,5 @@ export interface Provider {
   instructionsUpdate(instructions: string): HistoryEntry;
   environmentUpdate(environment: string): HistoryEntry;
   runTurn(request: TurnRequest, onEvent: (event: TurnEvent) => void): Promise<TurnOutcome>;
+  measureContext(request: ContextRequest): Promise<ContextBreakdown>;
 }

@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import {
   ArrowLeft,
+  Bot,
   ArrowUp,
   Check,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   File,
   Film,
   Info,
+  KeyRound,
   Layers,
   Lightbulb,
   PanelLeftClose,
@@ -20,8 +22,10 @@ import {
   Plus,
   RefreshCw,
   Settings,
+  SlidersHorizontal,
   Square,
   TriangleAlert,
+  UserRound,
   X,
 } from "lucide";
 
@@ -47,6 +51,10 @@ const ICONS = {
   question: CircleHelp,
   info: Info,
   code: Code,
+  sliders: SlidersHorizontal,
+  bot: Bot,
+  user: UserRound,
+  key: KeyRound,
   copy: Copy,
   regenerate: RefreshCw,
 } as const;

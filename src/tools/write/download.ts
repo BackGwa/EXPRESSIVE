@@ -15,6 +15,7 @@ function nameFromHeader(disposition: string | null): string | null {
 export const downloadFile: ToolDefinition = {
   name: "download_file",
   access: "write",
+  requiresWeb: true,
   description,
   inputSchema: {
     type: "object",
