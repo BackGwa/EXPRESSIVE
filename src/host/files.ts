@@ -1,0 +1,66 @@
+import type { storage } from "uxp";
+import { childFolder, dataFolder } from "../storage/files";
+import { ToolError } from "../tools/errors";
+import { randomId } from "../util/id";
+
+const uxp = require("uxp");
+const os = require("os");
+const OUTPUT_FOLDER = "EXPRESSIVE";
+const staged = new Map<string, string>();
+
+function fileUrl(path: string): string {
+  const normalized = path.replace(/\\/g, "/");
+  return normalized.startsWith("/") ? `file:${normalized}` : `file:/${normalized}`;
+}
+
+export async function entryAt(path: string): Promise<storage.Entry> {
+  try {
+    return await uxp.storage.localFileSystem.getEntryWithUrl(fileUrl(path));
+  } catch {
+    throw new ToolError("file_not_found", `Cannot open ${path}.`, "Check that the file exists and the path is absolute.");
+  }
+}
+
+export async function stageForWeb(path: string): Promise<string> {
+  const existing = staged.get(path);
+  if (existing) return existing;
+  const source = await entryAt(path);
+  if (!source.isFile) throw new ToolError("not_a_file", `${path} is a folder, not a file.`);
+  const url = await copyIntoData(source as storage.File, "media");
+  staged.set(path, url);
+  return url;
+}
+
+export async function copyIntoData(file: storage.File, folderName: string): Promise<string> {
+  const folder = await dataFolder([folderName]);
+  const extension = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : "";
+  const name = `${randomId()}${extension}`;
+  const bytes = (await file.read({ format: uxp.storage.formats.binary })) as ArrayBuffer;
+  const copy = await folder.createFile(name, { overwrite: true });
+  await copy.write(bytes, { format: uxp.storage.formats.binary });
+  return `../${folderName}/${name}`;
+}
+
+export function outputFolderPath(): string {
+  return `${os.homedir()}/Downloads/${OUTPUT_FOLDER}`;
+}
+
+export async function outputFolder(): Promise<storage.Folder> {
+  return childFolder((await entryAt(`${os.homedir()}/Downloads`)) as storage.Folder, OUTPUT_FOLDER);
+}
+
+export function safeFileName(name: string, fallback: string): string {
+  const cleaned = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim();
+  return cleaned === "" || cleaned === "." || cleaned === ".." ? fallback : cleaned;
+}
+
+export async function uniqueFileName(folder: storage.Folder, name: string): Promise<string> {
+  const taken = new Set((await folder.getEntries()).map((entry) => entry.name.toLowerCase()));
+  if (!taken.has(name.toLowerCase())) return name;
+  const dot = name.lastIndexOf(".");
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot) : "";
+  let index = 2;
+  while (taken.has(`${base} (${index})${extension}`.toLowerCase())) index += 1;
+  return `${base} (${index})${extension}`;
+}

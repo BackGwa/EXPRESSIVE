@@ -1,0 +1,105 @@
+import type { Attachment, ContextChips } from "../agent/transcript";
+import { captureContext, projectName, renderContext, type ContextSnapshot } from "../ae/context";
+import { captureEnvironment } from "../ae/environment";
+import { listMentionables } from "../ae/mentions";
+import { ae } from "../ae/host";
+import { translator } from "../i18n";
+import type { HostMethod, HostParams, HostResult, ProjectInfo } from "../shared/protocol";
+import { ensureProjectId, readProjectId } from "../storage/project-meta";
+import { deleteMemory, listMemoryFiles, readMemoryFile, writeMemoryFile } from "../storage/memory";
+import { deleteSession, listSessions, loadSession, saveSession } from "../storage/sessions";
+import { loadApiKey, loadSettings, removeApiKey, saveApiKey, saveSettings } from "../storage/settings";
+import { toErrorPayload } from "../tools/errors";
+import { findTool, TOOLS } from "../tools/registry";
+import { SERVER_TOOL_SUMMARIES } from "../tools/server";
+import type { ToolOutcome } from "../tools/types";
+import { readHostTheme } from "./theme";
+import { copyIntoData } from "./files";
+
+const uxp = require("uxp");
+
+const IMAGE_TYPES = ["png", "jpg", "jpeg", "gif", "webp", "tif", "tiff", "psd", "bmp", "tga", "exr"];
+const VIDEO_TYPES = ["mp4", "mov", "m4v", "avi", "mkv", "webm", "mxf", "mpg", "mpeg"];
+
+function kindOf(name: string): Attachment["kind"] {
+  const extension = name.split(".").pop()?.toLowerCase() ?? "";
+  if (IMAGE_TYPES.includes(extension)) return "image";
+  if (VIDEO_TYPES.includes(extension)) return "video";
+  return "file";
+}
+
+function chipsOf(snapshot: ContextSnapshot): ContextChips {
+  return {
+    comp: snapshot.active_comp?.name ?? null,
+    layers: snapshot.selected_layers.map((layer) => layer.name),
+    time: snapshot.current_time ? `${snapshot.current_time.seconds}s` : null,
+  };
+}
+
+function readProject(): ProjectInfo {
+  return { id: readProjectId(), name: projectName() };
+}
+
+function errorOutcome(error: unknown): ToolOutcome {
+  return { content: [{ type: "text", text: JSON.stringify(toErrorPayload(error)) }], isError: true };
+}
+
+type Handlers = { [M in HostMethod]: (params: HostParams<M>) => HostResult<M> | Promise<HostResult<M>> };
+
+export const handlers: Handlers = {
+  hello: () => ({
+    theme: readHostTheme(),
+    locale: ae.app.isoLanguage,
+    tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, access: tool.access, ...(tool.stage ? { stage: tool.stage } : {}), ...(tool.native ? { native: tool.native } : {}) })),
+  }),
+  theme: () => readHostTheme(),
+  captureContext: () => {
+    const snapshot = captureContext();
+    return { text: renderContext(snapshot), chips: chipsOf(snapshot) };
+  },
+  captureEnvironment: () => captureEnvironment(),
+  listMentionables: (query) => listMentionables(query),
+  describeTool: ({ name, input, language }) => {
+    const tool = findTool(name);
+    const t = translator(language);
+    if (!tool) return { summary: SERVER_TOOL_SUMMARIES[name]?.(input, t) ?? name, changes: [] };
+    return { summary: tool.summarize(input, t), changes: tool.describeChanges?.(input, t) ?? [] };
+  },
+  runTool: async ({ name, input }) => {
+    const tool = findTool(name);
+    if (!tool?.execute) return errorOutcome(new Error(`There is no executable tool named ${name}.`));
+    try {
+      return await tool.execute(input);
+    } catch (error) {
+      return errorOutcome(error);
+    }
+  },
+  loadSettings: () => loadSettings(),
+  saveSettings: (settings) => saveSettings(settings),
+  loadApiKey: () => loadApiKey(),
+  saveApiKey: (key) => saveApiKey(key),
+  removeApiKey: () => removeApiKey(),
+  readProject: () => readProject(),
+  ensureProjectId: () => ensureProjectId(),
+  listSessions: (projectId) => listSessions(projectId),
+  loadSession: ({ projectId, id }) => loadSession(projectId, id),
+  saveSession: (session) => saveSession(session),
+  deleteSession: ({ projectId, id }) => deleteSession(projectId, id),
+  pickFiles: async () => {
+    const picked = await uxp.storage.localFileSystem.getFileForOpening({ allowMultiple: true });
+    const files = Array.isArray(picked) ? picked : picked ? [picked] : [];
+    const attachments: Attachment[] = [];
+    for (const file of files) {
+      const kind = kindOf(file.name);
+      attachments.push({ name: file.name, path: file.nativePath, kind, preview: kind === "file" ? null : await copyIntoData(file, "attachments") });
+    }
+    return attachments;
+  },
+  listMemory: () => listMemoryFiles(),
+  readMemory: (path) => readMemoryFile(path),
+  saveMemory: ({ path, text }) => writeMemoryFile(path, text),
+  deleteMemory: async (path) => {
+    await deleteMemory(path);
+  },
+};
+
