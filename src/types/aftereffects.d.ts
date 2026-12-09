@@ -102,6 +102,7 @@ declare module "aftereffects" {
     workAreaStart: number;
     workAreaDuration: number;
     displayStartTime: number;
+    dropFrame: boolean;
     bgColor: number[];
     motionBlur: boolean;
     shutterAngle: number;
