@@ -16,7 +16,10 @@ export interface Settings {
   effort: Effort;
   compactionRatio: number;
   memoryEnabled: boolean;
+  sessionReference: boolean;
   webAccess: boolean;
+  rendering: boolean;
+  scriptExecution: boolean;
   permissionMode: PermissionMode;
   language: LanguageSetting;
   theme: ThemeSetting;
@@ -31,7 +34,10 @@ export const DEFAULT_SETTINGS: Settings = {
   effort: "medium",
   compactionRatio: 0.5,
   memoryEnabled: true,
-  webAccess: true,
+  sessionReference: true,
+  webAccess: false,
+  rendering: false,
+  scriptExecution: false,
   permissionMode: "ask",
   language: "system",
   theme: "system",

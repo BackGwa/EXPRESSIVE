@@ -1,14 +1,14 @@
 import type { Attachment, ContextChips, TranscriptItem } from "../agent/transcript";
 import type { Language } from "../i18n";
 import type { HistoryEntry, ToolSpec } from "../providers/provider";
-import type { ToolAccess, ToolOutcome, ToolStage } from "../tools/types";
+import type { ToolAccess, ToolFeature, ToolOutcome, ToolStage } from "../tools/types";
 import type { Effort } from "../providers/provider";
 import type { Settings, ThemeSetting } from "./settings";
 
 export interface HostTool extends ToolSpec {
   access: ToolAccess;
   stage?: ToolStage;
-  requiresWeb?: boolean;
+  feature?: ToolFeature;
 }
 
 export interface HostTheme {

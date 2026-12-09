@@ -63,7 +63,7 @@ export const handlers: Handlers = {
   hello: () => ({
     theme: readHostTheme(),
     locale: ae.app.isoLanguage,
-    tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, access: tool.access, ...(tool.stage ? { stage: tool.stage } : {}), ...(tool.native ? { native: tool.native } : {}), ...(tool.requiresWeb ? { requiresWeb: true } : {}) })),
+    tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, access: tool.access, ...(tool.stage ? { stage: tool.stage } : {}), ...(tool.native ? { native: tool.native } : {}), ...(tool.feature ? { feature: tool.feature } : {}) })),
   }),
   theme: (mode) => themeFor(mode),
   captureContext: () => {

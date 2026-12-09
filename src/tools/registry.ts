@@ -27,12 +27,14 @@ import { getProject } from "./read/project";
 import { getProperties } from "./read/properties";
 import { getRenderQueue, listEffects, listFonts } from "./read/catalog";
 import { getSelection } from "./read/selection";
+import { listSessionsTool, readSession, searchSessions } from "./read/sessions";
 import { runScript } from "./run-script";
 import type { ToolDefinition } from "./types";
 import { editItems } from "./write/edit-items";
 import { editLayers } from "./write/edit-layers";
 import { editProperties } from "./write/edit-properties";
 import { editRenderQueue } from "./write/edit-render-queue";
+import { renderQueue } from "./write/render";
 
 export const TOOLS: readonly ToolDefinition[] = [
   getSelection,
@@ -61,11 +63,15 @@ export const TOOLS: readonly ToolDefinition[] = [
   readFile,
   listFolder,
   getRenderQueue,
+  listSessionsTool,
+  searchSessions,
+  readSession,
   openInViewer,
   editProperties,
   editLayers,
   editItems,
   editRenderQueue,
+  renderQueue,
   editParagraphs,
   alignLayers,
   applyPreset,

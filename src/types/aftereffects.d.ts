@@ -333,6 +333,9 @@ declare module "aftereffects" {
 
   interface RenderQueue {
     readonly numItems: number;
+    readonly rendering: boolean;
+    readonly lastError: string;
+    render(skipCheck?: boolean): void;
     item(index: number): RenderQueueItem;
     readonly items: { add(comp: CompItem): RenderQueueItem };
   }
@@ -340,6 +343,7 @@ declare module "aftereffects" {
   interface RenderQueueItem {
     readonly comp: CompItem;
     readonly status: number;
+    readonly elapsedSeconds: number;
     readonly numOutputModules: number;
     readonly templates: string[];
     applyTemplate(name: string): void;

@@ -25,6 +25,7 @@ function serialize(value: unknown): unknown {
 export const runScript: ToolDefinition = {
   name: "run_script",
   access: "write",
+  feature: "script",
   description,
   inputSchema: {
     type: "object",

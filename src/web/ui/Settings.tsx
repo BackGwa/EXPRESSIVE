@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { LANGUAGE_NAMES, type LanguageSetting, type MessageKey } from "../../i18n";
 import { COMPACTION_RATIOS, type ActivityDisplay, type SendKey, type TextSize, type ThemeSetting } from "../../shared/settings";
 import { ratioLabel } from "../commands";
-import { Dialog } from "./Dialog";
+import { ConfirmDialog, Dialog } from "./Dialog";
 import { Dropdown } from "./Dropdown";
 import { Field } from "./Field";
 import { Icon, type IconName } from "./icons";
@@ -146,10 +146,23 @@ function GeneralTab() {
   );
 }
 
+type RiskySetting = "webAccess" | "scriptExecution";
+
+const RISK_WARNINGS: Record<RiskySetting, { title: MessageKey; body: MessageKey }> = {
+  webAccess: { title: "ui.settings.webAccessWarningTitle", body: "ui.settings.webAccessWarning" },
+  scriptExecution: { title: "ui.settings.scriptExecutionWarningTitle", body: "ui.settings.scriptExecutionWarning" },
+};
+
 function AgentTab() {
   const t = useT();
   const controller = useController();
   const app = useAppState();
+  const [pending, setPending] = useState<RiskySetting | null>(null);
+  const toggleRisky = (key: RiskySetting, on: boolean) => {
+    if (on) setPending(key);
+    else void controller.updateSettings({ [key]: false });
+  };
+  const warning = pending ? RISK_WARNINGS[pending] : null;
   return (
     <>
       <Section title={t("ui.settings.section.conversation")}>
@@ -176,10 +189,29 @@ function AgentTab() {
         </Row>
       </Section>
       <Section title={t("ui.settings.section.tools")}>
+        <Row label={t("ui.settings.sessionReference")} description={t("ui.settings.sessionReferenceDescription")}>
+          <Toggle on={app.settings.sessionReference} label={t("ui.settings.sessionReference")} onChange={(on) => void controller.updateSettings({ sessionReference: on })} />
+        </Row>
         <Row label={t("ui.settings.webAccess")} description={t("ui.settings.webAccessDescription")}>
-          <Toggle on={app.settings.webAccess} label={t("ui.settings.webAccess")} onChange={(on) => void controller.updateSettings({ webAccess: on })} />
+          <Toggle on={app.settings.webAccess} label={t("ui.settings.webAccess")} onChange={(on) => toggleRisky("webAccess", on)} />
+        </Row>
+        <Row label={t("ui.settings.rendering")} description={t("ui.settings.renderingDescription")}>
+          <Toggle on={app.settings.rendering} label={t("ui.settings.rendering")} onChange={(on) => void controller.updateSettings({ rendering: on })} />
+        </Row>
+        <Row label={t("ui.settings.scriptExecution")} description={t("ui.settings.scriptExecutionDescription")}>
+          <Toggle on={app.settings.scriptExecution} label={t("ui.settings.scriptExecution")} onChange={(on) => toggleRisky("scriptExecution", on)} />
         </Row>
       </Section>
+      <ConfirmDialog
+        subject={warning ? t(warning.body) : null}
+        title={warning ? t(warning.title) : ""}
+        confirmLabel={t("ui.settings.enable")}
+        onConfirm={() => {
+          if (pending) void controller.updateSettings({ [pending]: true });
+          setPending(null);
+        }}
+        onClose={() => setPending(null)}
+      />
     </>
   );
 }

@@ -155,6 +155,7 @@ function ToolRow({ item }: { item: ToolItem }) {
   return (
     <div className="tool">
       <Pressable className="row-button" onPress={() => setOpen(!open)}>
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
         <StatusIcon item={item} />
         <span className="tool-summary">{item.summary}</span>
         {statusLabel && <span className="muted small">{statusLabel}</span>}
@@ -277,9 +278,23 @@ function textsOf(blocks: Block[]): string[] {
 
 export function Transcript({ items, running, compact }: { items: TranscriptItem[]; running: boolean; compact: boolean }) {
   const end = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
   const [editing, setEditing] = useState<string | null>(null);
+  const lastUserId = [...items].reverse().find((item) => item.kind === "user")?.id;
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    const scroller = end.current?.closest(".main");
+    if (!scroller) return;
+    const onScroll = () => {
+      following.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 32;
+    };
+    scroller.addEventListener("scroll", onScroll);
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    following.current = true;
+  }, [lastUserId]);
+  useEffect(() => {
+    if (following.current) end.current?.scrollIntoView({ block: "end" });
   }, [items, running]);
   const segments = segmentsOf(blocksOf(items));
   const editIndex = editing ? segments.findIndex((segment) => segment.kind === "user" && segment.item.id === editing) : -1;

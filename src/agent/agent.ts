@@ -1,5 +1,8 @@
 import type { MessageKey } from "../i18n";
 import MEMORY_PROMPT from "../prompts/memory.md";
+import RENDER_PROMPT from "../prompts/render.md";
+import SCRIPT_PROMPT from "../prompts/script.md";
+import SESSIONS_PROMPT from "../prompts/sessions.md";
 import WEB_PROMPT from "../prompts/web.md";
 import SYSTEM_PROMPT from "../prompts/system.md";
 import { provider } from "../providers";
@@ -7,7 +10,7 @@ import { ProviderError, type Effort, type ModelOption, type ToolCall, type ToolR
 import type { CapturedContext, EnvironmentValues, HostTool, SessionRecord } from "../shared/protocol";
 import { compactionTrigger, effectiveEffort, type PermissionMode } from "../shared/settings";
 import { readQuestions, type Answer } from "../tools/ask-user";
-import type { ToolOutcome, ToolStage } from "../tools/types";
+import type { ToolFeature, ToolOutcome, ToolStage } from "../tools/types";
 import { randomId } from "../util/id";
 import { changedKeys, renderEnvironment } from "./environment";
 import type { AppliedState, Attachment, Mention, ToolItem, ToolStatus, TranscriptItem, UserAnchor } from "./transcript";
@@ -16,7 +19,7 @@ const WEB_TOOLS: ToolSpec = { name: "web", description: "", inputSchema: { type:
 
 export interface AgentEnvironment {
   apiKey(): string | null;
-  preferences(): { model: string; effort: Effort; compactionRatio: number; memoryEnabled: boolean; webAccess: boolean; permissionMode: PermissionMode };
+  preferences(): { model: string; effort: Effort; compactionRatio: number; memoryEnabled: boolean; sessionReference: boolean; webAccess: boolean; rendering: boolean; scriptExecution: boolean; permissionMode: PermissionMode };
   model(id: string): ModelOption | null;
   instructions(): string | null;
   tools(): HostTool[];
@@ -155,18 +158,19 @@ export class Agent {
   }
 
   private systemPrompt(): string {
-    const { memoryEnabled, webAccess } = this.env.preferences();
-    return [SYSTEM_PROMPT, webAccess && WEB_PROMPT, memoryEnabled && MEMORY_PROMPT]
+    const { memoryEnabled, sessionReference, webAccess, rendering, scriptExecution } = this.env.preferences();
+    return [SYSTEM_PROMPT, sessionReference && SESSIONS_PROMPT, webAccess && WEB_PROMPT, rendering && RENDER_PROMPT, scriptExecution && SCRIPT_PROMPT, memoryEnabled && MEMORY_PROMPT]
       .filter((part): part is string => typeof part === "string")
       .map((part) => part.trim())
       .join("\n\n");
   }
 
   private toolSpecs(): ToolSpec[] {
-    const { memoryEnabled, webAccess } = this.env.preferences();
+    const { memoryEnabled, sessionReference, webAccess, rendering, scriptExecution } = this.env.preferences();
+    const features: Record<ToolFeature, boolean> = { sessions: sessionReference, web: webAccess, render: rendering, script: scriptExecution };
     const specs: ToolSpec[] = this.env
       .tools()
-      .filter((tool) => (memoryEnabled || tool.native !== "memory") && (webAccess || !tool.requiresWeb))
+      .filter((tool) => (memoryEnabled || tool.native !== "memory") && (!tool.feature || features[tool.feature]))
       .map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...(tool.native ? { native: tool.native } : {}) }));
     return webAccess ? [...specs, WEB_TOOLS] : specs;
   }

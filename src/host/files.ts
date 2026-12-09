@@ -1,4 +1,5 @@
 import type { storage } from "uxp";
+import { project } from "../ae/host";
 import { childFolder, dataFolder } from "../storage/files";
 import { ToolError } from "../tools/errors";
 import { randomId } from "../util/id";
@@ -41,12 +42,17 @@ export async function copyIntoData(file: storage.File, folderName: string): Prom
   return `../${folderName}/${name}`;
 }
 
+function outputParentPath(): string {
+  const projectFile = project().file;
+  return projectFile ? projectFile.replace(/[\\/][^\\/]*$/, "") : `${os.homedir()}/Downloads`;
+}
+
 export function outputFolderPath(): string {
-  return `${os.homedir()}/Downloads/${OUTPUT_FOLDER}`;
+  return `${outputParentPath()}/${OUTPUT_FOLDER}`;
 }
 
 export async function outputFolder(): Promise<storage.Folder> {
-  return childFolder((await entryAt(`${os.homedir()}/Downloads`)) as storage.Folder, OUTPUT_FOLDER);
+  return childFolder((await entryAt(outputParentPath())) as storage.Folder, OUTPUT_FOLDER);
 }
 
 export function safeFileName(name: string, fallback: string): string {

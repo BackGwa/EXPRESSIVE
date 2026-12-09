@@ -2,6 +2,7 @@ import type { SessionRecord, SessionSummary } from "../shared/protocol";
 import { readJson, removeFile, writeJson } from "./files";
 
 const INDEX_FILE = "index.json";
+let lastSavedId: string | null = null;
 
 function folder(projectId: string): string[] {
   return ["sessions", projectId];
@@ -16,7 +17,12 @@ export async function loadSession(projectId: string, id: string): Promise<Sessio
   return readJson<SessionRecord>(folder(projectId), `${id}.json`);
 }
 
+export function activeSessionId(): string | null {
+  return lastSavedId;
+}
+
 export async function saveSession(session: SessionRecord): Promise<void> {
+  lastSavedId = session.id;
   await writeJson(folder(session.projectId), `${session.id}.json`, session);
   const index = (await readJson<SessionSummary[]>(folder(session.projectId), INDEX_FILE)) ?? [];
   const summary: SessionSummary = { id: session.id, title: session.title, updatedAt: session.updatedAt };

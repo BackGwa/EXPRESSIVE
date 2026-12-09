@@ -270,7 +270,7 @@ export class Controller {
   async updateSettings(patch: Partial<Settings>): Promise<void> {
     const settings = { ...this.state.settings, ...patch };
     this.update({ settings, language: resolveLanguage(settings.language, this.locale) });
-    if (patch.model !== undefined || patch.globalInstructions !== undefined || patch.memoryEnabled !== undefined || patch.webAccess !== undefined) void this.refreshContext();
+    if (patch.model !== undefined || patch.globalInstructions !== undefined || patch.memoryEnabled !== undefined || patch.sessionReference !== undefined || patch.webAccess !== undefined || patch.rendering !== undefined || patch.scriptExecution !== undefined) void this.refreshContext();
     if (patch.theme !== undefined) void this.refreshTheme();
     await callHost("saveSettings", settings);
   }

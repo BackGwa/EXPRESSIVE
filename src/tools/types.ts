@@ -4,6 +4,8 @@ export type ToolAccess = "read" | "write" | "interaction" | "memory";
 
 export type NativeTool = "memory" | "web";
 
+export type ToolFeature = "sessions" | "web" | "render" | "script";
+
 export type ToolStage = "audio" | "colors" | "compare";
 
 export type ToolContent =
@@ -36,7 +38,7 @@ export interface ToolDefinition {
   access: ToolAccess;
   stage?: ToolStage;
   native?: NativeTool;
-  requiresWeb?: boolean;
+  feature?: ToolFeature;
   description: string;
   inputSchema: JsonSchema;
   summarize(input: Record<string, unknown>, t: Translate): string;
