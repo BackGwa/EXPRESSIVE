@@ -239,6 +239,7 @@ export const en = {
   "ui.settings.license": "License",
   "ui.settings.contributors": "Contributors",
   "ui.settings.section.openSource": "Open source licenses",
+  "ui.welcome.apiKey": "Start with an Anthropic API key",
   "ui.newChat": "New chat",
   "ui.settings": "Settings",
   "ui.sessions": "Chats",

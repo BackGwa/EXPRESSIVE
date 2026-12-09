@@ -1100,6 +1100,118 @@ textarea {
   mask: url("./logo.svg") no-repeat center / contain;
 }
 
+.welcome {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  padding: 24px;
+}
+
+.welcome-logo {
+  width: 168px;
+  height: 28px;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 272px;
+  min-height: 82px;
+}
+
+.welcome-step {
+  animation: rise var(--motion) var(--ease);
+}
+
+.pill,
+.pill-input {
+  height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  color: var(--text);
+  font-size: var(--font-body);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease), opacity var(--motion) var(--ease);
+}
+
+.pill:hover {
+  background-color: var(--hover);
+}
+
+.pill-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 18px;
+  transition: border-color var(--motion) var(--ease);
+}
+
+.pill-input:focus-within {
+  border-color: var(--text-secondary);
+}
+
+.pill-input-field {
+  flex-grow: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-body);
+}
+
+.pill-input-submit {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background-color: var(--text);
+  color: var(--bg);
+  cursor: pointer;
+  transition: opacity var(--motion) var(--ease);
+}
+
+.pill-input-submit.is-dim {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.welcome-back {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: var(--font-ui);
+  cursor: pointer;
+  transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease);
+}
+
+.welcome-back:hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
 .about-logo-link {
   display: inline-flex;
   margin: 2px 0 4px -6px;

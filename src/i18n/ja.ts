@@ -241,6 +241,7 @@ export const ja: Record<MessageKey, string> = {
   "ui.settings.license": "ライセンス",
   "ui.settings.contributors": "コントリビューター",
   "ui.settings.section.openSource": "オープンソースライセンス",
+  "ui.welcome.apiKey": "Anthropic APIキーで始める",
   "ui.newChat": "新しいチャット",
   "ui.settings": "設定",
   "ui.sessions": "チャット",

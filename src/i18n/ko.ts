@@ -241,6 +241,7 @@ export const ko: Record<MessageKey, string> = {
   "ui.settings.license": "라이선스",
   "ui.settings.contributors": "기여자",
   "ui.settings.section.openSource": "오픈 소스 라이선스",
+  "ui.welcome.apiKey": "Anthropic API 키로 시작하기",
   "ui.newChat": "새 대화",
   "ui.settings": "설정",
   "ui.sessions": "대화 목록",

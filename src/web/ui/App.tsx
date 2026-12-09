@@ -9,6 +9,7 @@ import { useAgentState, useAppState, useController, useT } from "./store";
 import { Transcript } from "./Transcript";
 import { Pressable } from "./Pressable";
 import { usePresence } from "./presence";
+import { Welcome } from "./Welcome";
 
 export function App() {
   const t = useT();
@@ -24,6 +25,15 @@ export function App() {
       <InfoDialogs dialog={app.dialog} onClose={() => controller.setDialog(null)} />
     </>
   );
+  if (!app.hasApiKey) {
+    return (
+      <div className={`app lang-${app.language} text-${app.settings.textSize}`}>
+        <Welcome />
+        {dialogs}
+      </div>
+    );
+  }
+
   const transcript = agent.session?.transcript ?? [];
   return (
     <div className={`app lang-${app.language} text-${app.settings.textSize}`}>
