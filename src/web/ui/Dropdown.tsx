@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons";
 import { Pressable } from "./Pressable";
@@ -53,6 +53,11 @@ function useFloatingMenu(placement: "up" | "down") {
     setOpen(!open);
   };
 
+  const openAt = (x: number, y: number) => {
+    setLayout(placeMenu(new DOMRect(x, y, 0, 0), "down"));
+    setOpen(true);
+  };
+
   const render = (items: ReactNode) => {
     if (!menu.mounted) return null;
     const element = (
@@ -64,7 +69,7 @@ function useFloatingMenu(placement: "up" | "down") {
     return host ? createPortal(element, host) : element;
   };
 
-  return { root, toggle, close: () => setOpen(false), render };
+  return { root, toggle, openAt, close: () => setOpen(false), render };
 }
 
 export function Dropdown<T extends string>({ value, options, onChange, placement = "up", className = "" }: { value: T; options: DropdownOption<T>[]; onChange: (value: T) => void; placement?: "up" | "down"; className?: string }) {
@@ -105,6 +110,21 @@ export interface MenuAction {
   onSelect: () => void;
 }
 
+function actionItems(actions: MenuAction[], close: () => void) {
+  return actions.map((action) => (
+    <Pressable
+      key={action.label}
+      className={`dropdown-item${action.danger ? " is-danger" : ""}`}
+      onPress={() => {
+        close();
+        action.onSelect();
+      }}
+    >
+      <span>{action.label}</span>
+    </Pressable>
+  ));
+}
+
 export function ActionMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
   const floating = useFloatingMenu("down");
   return (
@@ -112,20 +132,18 @@ export function ActionMenu({ label, actions }: { label: string; actions: MenuAct
       <Pressable className="icon-button" label={label} onPress={floating.toggle}>
         <Icon name="more" size={16} />
       </Pressable>
-      {floating.render(
-        actions.map((action) => (
-          <Pressable
-            key={action.label}
-            className={`dropdown-item${action.danger ? " is-danger" : ""}`}
-            onPress={() => {
-              floating.close();
-              action.onSelect();
-            }}
-          >
-            <span>{action.label}</span>
-          </Pressable>
-        )),
-      )}
+      {floating.render(actionItems(actions, floating.close))}
     </div>
   );
+}
+
+export function useContextMenu() {
+  const floating = useFloatingMenu("down");
+  const [actions, setActions] = useState<MenuAction[]>([]);
+  const open = (event: MouseEvent, next: MenuAction[]) => {
+    event.preventDefault();
+    setActions(next);
+    floating.openAt(event.clientX, event.clientY);
+  };
+  return { open, menu: floating.render(actionItems(actions, floating.close)) };
 }

@@ -41,6 +41,16 @@ export async function saveSession(session: SessionRecord, projectName: string | 
   await writeJson(folder(session.projectId), INDEX_FILE, [summary, ...index.filter((entry) => entry.id !== session.id)]);
 }
 
+async function removeEntry(entry: storage.Entry): Promise<void> {
+  if (entry.isFolder) for (const item of await (entry as storage.Folder).getEntries()) await removeEntry(item);
+  await entry.delete();
+}
+
+export async function deleteProjectSessions(projectId: string): Promise<void> {
+  const project = (await (await dataFolder(["sessions"])).getEntries()).find((entry) => entry.name === projectId && entry.isFolder);
+  if (project) await removeEntry(project);
+}
+
 export async function deleteSession(projectId: string, id: string): Promise<void> {
   await removeFile(folder(projectId), `${id}.json`);
   const index = await readIndex(projectId);

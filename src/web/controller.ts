@@ -176,6 +176,16 @@ export class Controller {
     this.update({ sessions: await callHost("listSessions") });
   }
 
+  async deleteProjectSessions(projectId: string): Promise<void> {
+    const current = this.agent.getState().session;
+    if (current?.projectId === projectId) {
+      if (this.agent.getState().running) return;
+      this.agent.openSession(null);
+    }
+    await callHost("deleteProjectSessions", projectId);
+    this.update({ sessions: await callHost("listSessions") });
+  }
+
   async refreshProject(): Promise<void> {
     const project = await callHost("readProject");
     const switched = project.id !== this.state.project.id || project.name !== this.state.project.name;

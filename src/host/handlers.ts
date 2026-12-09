@@ -8,7 +8,7 @@ import { translator } from "../i18n";
 import type { HostMethod, HostParams, HostResult, ProjectInfo } from "../shared/protocol";
 import { ensureProjectId, readProjectId } from "../storage/project-meta";
 import { deleteMemory, listMemoryFiles, readMemoryFile, writeMemoryFile } from "../storage/memory";
-import { deleteSession, listAllSessions, loadSession, saveSession } from "../storage/sessions";
+import { deleteProjectSessions, deleteSession, listAllSessions, loadSession, saveSession } from "../storage/sessions";
 import { deleteSkill, discardPendingSkill, installPendingSkill, listSkills, previewSkillArchive } from "../storage/skills";
 import { loadApiKey, loadSettings, removeApiKey, removeConnectorToken, saveApiKey, saveConnectorToken, saveSettings } from "../storage/settings";
 import { toErrorPayload } from "../tools/errors";
@@ -112,6 +112,7 @@ export const handlers: Handlers = {
   loadSession: ({ projectId, id }) => loadSession(projectId, id),
   saveSession: (session) => saveSession(session, session.projectId === readProjectId() && ae.app.project.file ? projectName() : null),
   deleteSession: ({ projectId, id }) => deleteSession(projectId, id),
+  deleteProjectSessions: (projectId) => deleteProjectSessions(projectId),
   pickFiles: async () => {
     const picked = await uxp.storage.localFileSystem.getFileForOpening({ allowMultiple: true });
     const files = Array.isArray(picked) ? picked : picked ? [picked] : [];

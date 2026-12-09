@@ -1,6 +1,6 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 
-export function Pressable({ className, onPress, disabled = false, label, title, children }: { className: string; onPress: () => void; disabled?: boolean; label?: string; title?: string; children?: ReactNode }) {
+export function Pressable({ className, onPress, onContextMenu, disabled = false, label, title, children }: { className: string; onPress: () => void; onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void; disabled?: boolean; label?: string; title?: string; children?: ReactNode }) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
@@ -15,6 +15,7 @@ export function Pressable({ className, onPress, disabled = false, label, title, 
       aria-disabled={disabled}
       className={disabled ? `${className} is-disabled` : className}
       onClick={disabled ? undefined : onPress}
+      onContextMenu={onContextMenu}
       onKeyDown={onKeyDown}
     >
       {children}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SessionSummary } from "../../shared/protocol";
 import { ConfirmDialog } from "./Dialog";
+import { useContextMenu } from "./Dropdown";
 import { Icon } from "./icons";
 import { Pressable } from "./Pressable";
 import { useAgentState, useAppState, useController, useT } from "./store";
@@ -28,6 +29,8 @@ export function Drawer({ visible }: { visible: boolean }) {
   const app = useAppState();
   const agent = useAgentState();
   const [confirming, setConfirming] = useState<SessionSummary | null>(null);
+  const [clearing, setClearing] = useState<{ group: ProjectGroup; name: string } | null>(null);
+  const context = useContextMenu();
   const currentId = agent.session?.id;
   const groups = groupByProject(app.sessions, app.project.id);
   const nameOf = (group: ProjectGroup) => {
@@ -55,13 +58,21 @@ export function Drawer({ visible }: { visible: boolean }) {
             const collapsed = app.settings.collapsedProjects.includes(group.projectId);
             return (
               <div key={group.projectId} className={`drawer-group${collapsed ? "" : " is-open"}`}>
-                <Pressable className="drawer-group-head" onPress={() => void controller.setProjectCollapsed(group.projectId, !collapsed)}>
+                <Pressable
+                  className="drawer-group-head"
+                  onPress={() => void controller.setProjectCollapsed(group.projectId, !collapsed)}
+                  onContextMenu={(event) => context.open(event, [{ label: t("ui.project.clear"), danger: true, onSelect: () => setClearing({ group, name: nameOf(group) }) }])}
+                >
                   <span className="ellipsis">{nameOf(group)}</span>
                   <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={12} />
                 </Pressable>
                 {!collapsed &&
                   group.sessions.map((session) => (
-                    <div key={session.id} className={`drawer-item${session.id === currentId ? " is-selected" : ""}`}>
+                    <div
+                      key={session.id}
+                      className={`drawer-item${session.id === currentId ? " is-selected" : ""}`}
+                      onContextMenu={(event) => context.open(event, [{ label: t("ui.deleteSession"), danger: true, onSelect: () => setConfirming(session) }])}
+                    >
                       <Pressable className="drawer-item-title" onPress={() => void controller.openSession(session)} disabled={agent.running}>
                         <span className="ellipsis">{session.title}</span>
                       </Pressable>
@@ -81,6 +92,17 @@ export function Drawer({ visible }: { visible: boolean }) {
           </Pressable>
         </div>
       </div>
+      {context.menu}
+      <ConfirmDialog
+        subject={clearing ? t("ui.project.clearConfirm", { name: clearing.name, count: String(clearing.group.sessions.length) }) : null}
+        title={t("ui.project.clear")}
+        confirmLabel={t("ui.delete")}
+        onClose={() => setClearing(null)}
+        onConfirm={() => {
+          if (clearing) void controller.deleteProjectSessions(clearing.group.projectId);
+          setClearing(null);
+        }}
+      />
       <ConfirmDialog
         subject={confirming ? t("ui.deleteSessionConfirm", { name: confirming.title }) : null}
         title={t("ui.deleteSession")}

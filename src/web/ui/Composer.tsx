@@ -251,7 +251,7 @@ export function Composer() {
           <Pressable className="icon-button" label={t("ui.attach")} onPress={() => void attach()}>
             <Icon name="plus" />
           </Pressable>
-          <Field multiline autoGrow className="composer-input" placeholder={agent.running ? t("ui.sendNowHint", { key: shortcutLabel(app.platform, app.settings.sendKey === "enter" ? ["mod", "enter"] : ["mod", "shift", "enter"]) }) : t("ui.inputPlaceholder")} value={text} onChange={change} onKeyDown={onKeyDown} areaRef={area} onBlur={() => setSuggestion(null)} />
+          <Field multiline autoGrow className="composer-input" placeholder={agent.running ? t("ui.queueHint", { key: shortcutLabel(app.platform, app.settings.sendKey === "enter" ? ["enter"] : ["mod", "enter"]) }) : t("ui.inputPlaceholder")} value={text} onChange={change} onKeyDown={onKeyDown} areaRef={area} onBlur={() => setSuggestion(null)} />
           {agent.running && !canSend ? (
             <Pressable className="icon-button icon-button-stop" label={t("ui.stop")} onPress={() => controller.agent.stop()}>
               <Icon name="stop" size={12} tone="inverse" />

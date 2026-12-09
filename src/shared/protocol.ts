@@ -134,6 +134,7 @@ export interface HostApi {
   loadSession(params: { projectId: string; id: string }): SessionRecord | null;
   saveSession(session: SessionRecord): void;
   deleteSession(params: { projectId: string; id: string }): void;
+  deleteProjectSessions(projectId: string): void;
   pickFiles(): Attachment[];
   listMemory(): MemoryFile[];
   readMemory(path: string): string;

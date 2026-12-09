@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Composer } from "./Composer";
 import { Drawer } from "./Drawer";
 import { Dialog } from "./Dialog";
@@ -18,6 +19,14 @@ export function App() {
   const app = useAppState();
   const agent = useAgentState();
   const drawer = usePresence(app.drawerOpen);
+
+  useEffect(() => {
+    const suppress = (event: MouseEvent) => {
+      if (!(event.target instanceof Element && event.target.closest("input, textarea"))) event.preventDefault();
+    };
+    document.addEventListener("contextmenu", suppress);
+    return () => document.removeEventListener("contextmenu", suppress);
+  }, []);
 
   if (!app.ready) return <div className="app" />;
   const dialogs = (
