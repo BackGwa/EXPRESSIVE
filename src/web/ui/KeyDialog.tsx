@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Dialog } from "./Dialog";
+import { ConfirmDialog, Dialog } from "./Dialog";
 import { Field } from "./Field";
 import { Pressable } from "./Pressable";
 import { useAppState, useController, useT } from "./store";
@@ -9,34 +9,69 @@ export function KeyDialog({ open, onClose }: { open: boolean; onClose: () => voi
   const controller = useController();
   const app = useAppState();
   const [key, setKey] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
-    if (open) setKey("");
+    if (!open) return;
+    setKey("");
+    setError(null);
   }, [open]);
 
-  const save = () => {
-    if (!key.trim()) return;
-    void controller.setApiKey(key.trim()).then(onClose);
+  const save = async () => {
+    const value = key.trim();
+    if (!value || checking) return;
+    setChecking(true);
+    setError(null);
+    const failure = await controller.saveVerifiedApiKey(value);
+    setChecking(false);
+    if (failure) setError(failure);
+    else onClose();
   };
 
   return (
-    <Dialog
-      open={open}
-      title={t("ui.settings.apiKey")}
-      onClose={onClose}
-      footer={
-        <>
-          {app.hasApiKey && (
-            <Pressable className="button dialog-foot-start" onPress={() => void controller.setApiKey(null).then(onClose)}>
-              {t("ui.settings.remove")}
+    <>
+      <Dialog
+        open={open}
+        title={t("ui.settings.apiKey")}
+        onClose={onClose}
+        footer={
+          <>
+            {app.hasApiKey && (
+              <Pressable className="button dialog-foot-start" onPress={() => setRemoving(true)}>
+                {t("ui.key.remove")}
+              </Pressable>
+            )}
+            <Pressable className="button" onPress={onClose}>{t("ui.cancel")}</Pressable>
+            <Pressable className="button button-primary" onPress={() => void save()} disabled={checking}>
+              {checking ? t("ui.key.checking") : t("ui.settings.save")}
             </Pressable>
-          )}
-          <Pressable className="button" onPress={onClose}>{t("ui.cancel")}</Pressable>
-          <Pressable className="button button-primary" onPress={save}>{t("ui.settings.save")}</Pressable>
-        </>
-      }
-    >
-      <Field password className="field" placeholder={app.hasApiKey ? `sk-ant-…${app.apiKeyTail}` : undefined} value={key} onChange={setKey} onKeyDown={(event) => event.key === "Enter" && save()} />
-    </Dialog>
+          </>
+        }
+      >
+        <div className="connector-form">
+          <Field
+            password
+            className={`field${error ? " is-invalid" : ""}`}
+            placeholder={app.hasApiKey ? `sk-ant-…${app.apiKeyTail}` : undefined}
+            value={key}
+            onChange={(value) => (setKey(value), setError(null))}
+            onKeyDown={(event) => event.key === "Enter" && void save()}
+          />
+          {error && <div className="small danger">{error}</div>}
+        </div>
+      </Dialog>
+      <ConfirmDialog
+        subject={removing ? t("ui.key.removeConfirm") : null}
+        title={t("ui.key.remove")}
+        confirmLabel={t("ui.remove")}
+        onClose={() => setRemoving(false)}
+        onConfirm={() => {
+          setRemoving(false);
+          void controller.setApiKey(null).then(onClose);
+        }}
+      />
+    </>
   );
 }

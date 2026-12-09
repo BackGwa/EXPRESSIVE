@@ -8,29 +8,38 @@ function KeyEntry({ onBack }: { onBack: () => void }) {
   const t = useT();
   const controller = useController();
   const [key, setKey] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const focusInput = () => box.current?.querySelector("input")?.focus();
   useEffect(focusInput, []);
-  const save = () => {
-    if (key.trim()) void controller.setApiKey(key.trim());
+  const save = async () => {
+    const value = key.trim();
+    if (!value || checking) return;
+    setChecking(true);
+    setError(null);
+    const failure = await controller.saveVerifiedApiKey(value);
+    setChecking(false);
+    setError(failure);
   };
   return (
     <div className="welcome-actions welcome-step">
-      <div ref={box} className="pill-input" onMouseDown={(event) => event.target !== box.current?.querySelector("input") && (event.preventDefault(), focusInput())}>
+      <div ref={box} className={`pill-input${error ? " is-invalid" : ""}`} onMouseDown={(event) => event.target !== box.current?.querySelector("input") && (event.preventDefault(), focusInput())}>
         <Field
           password
           className="pill-input-field"
           value={key}
-          onChange={setKey}
+          onChange={(value) => (setKey(value), setError(null))}
           onKeyDown={(event) => {
-            if (event.key === "Enter") save();
+            if (event.key === "Enter") void save();
             if (event.key === "Escape") onBack();
           }}
         />
-        <Pressable className={`pill-input-submit${key.trim() ? "" : " is-dim"}`} label={t("ui.settings.save")} onPress={save}>
-          <Icon name="send" size={16} />
+        <Pressable className={`pill-input-submit${key.trim() && !checking ? "" : " is-dim"}`} label={checking ? t("ui.key.checking") : t("ui.settings.save")} onPress={() => void save()}>
+          {checking ? <span className="spinner" /> : <Icon name="send" size={16} />}
         </Pressable>
       </div>
+      {error && <div className="small danger welcome-error">{error}</div>}
       <Pressable className="welcome-back" onPress={onBack}>
         <Icon name="back" size={14} />
         <span>{t("ui.back")}</span>

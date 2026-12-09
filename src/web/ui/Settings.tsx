@@ -59,39 +59,11 @@ function ApiKeyRow() {
   const t = useT();
   const controller = useController();
   const app = useAppState();
-  const [editing, setEditing] = useState(!app.hasApiKey);
-  const [key, setKey] = useState("");
-  const save = () => {
-    if (!key.trim()) return;
-    void controller.setApiKey(key.trim()).then(() => {
-      setKey("");
-      setEditing(false);
-    });
-  };
-  if (!editing) {
-    return (
-      <Row label={t("ui.settings.apiKey")}>
-        <span className="settings-row-value">sk-ant-…{app.apiKeyTail}</span>
-        <Pressable className="button" onPress={() => setEditing(true)}>{t("ui.settings.change")}</Pressable>
-      </Row>
-    );
-  }
   return (
-    <div className="settings-row settings-row-stack">
-      <span className="settings-row-text">
-        <span className="settings-row-label">{t("ui.settings.apiKey")}</span>
-      </span>
-      <div className="inline-row">
-        <Field password className="field grow" value={key} onChange={setKey} onKeyDown={(event) => event.key === "Enter" && save()} />
-        <Pressable className="button button-primary" onPress={save}>{t("ui.settings.save")}</Pressable>
-      </div>
-      {app.hasApiKey && (
-        <div className="inline-row settings-row-end">
-          <Pressable className="button" onPress={() => void controller.setApiKey(null)}>{t("ui.settings.remove")}</Pressable>
-          <Pressable className="button" onPress={() => setEditing(false)}>{t("ui.cancel")}</Pressable>
-        </div>
-      )}
-    </div>
+    <Row label={t("ui.settings.apiKey")}>
+      <span className="settings-row-value mono">sk-ant-…{app.apiKeyTail}</span>
+      <Pressable className="button" onPress={() => controller.setDialog("key")}>{t("ui.settings.change")}</Pressable>
+    </Row>
   );
 }
 

@@ -2,7 +2,7 @@ import { Agent } from "../agent/agent";
 import type { Attachment, Mention } from "../agent/transcript";
 import { resolveLanguage, translator, type Language, type Translate } from "../i18n";
 import { provider } from "../providers";
-import type { ContextBreakdown, ModelOption } from "../providers/provider";
+import { ProviderError, type ContextBreakdown, type ModelOption } from "../providers/provider";
 import type { CapturedContext, ConnectorStatus, HostTheme, HostTool, SkillInfo, SkillPreview, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
 import { DEFAULT_SETTINGS, type ConnectorConfig, type Settings } from "../shared/settings";
 import { randomId } from "../util/id";
@@ -290,7 +290,7 @@ export class Controller {
     if (open) await this.refreshProject();
   }
 
-  setDialog(dialog: PanelDialog | null): void {
+    setDialog(dialog: PanelDialog | null): void {
     this.update({ dialog, drawerOpen: false });
   }
 
@@ -369,6 +369,19 @@ export class Controller {
   async removeConnector(id: string): Promise<void> {
     await callHost("saveConnectorToken", { id, token: null });
     await this.updateSettings({ connectors: this.state.settings.connectors.filter((entry) => entry.id !== id) });
+  }
+
+  async saveVerifiedApiKey(key: string): Promise<string | null> {
+    const t = this.translate();
+    try {
+      await provider.listModels(key);
+    } catch (error) {
+      if (error instanceof ProviderError && error.kind === "auth") return t("ui.key.invalid");
+      if (error instanceof ProviderError && error.kind === "network") return t("ui.key.network");
+      return error instanceof Error ? error.message : String(error);
+    }
+    await this.setApiKey(key);
+    return null;
   }
 
   async setApiKey(key: string | null): Promise<void> {

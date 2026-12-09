@@ -1178,6 +1178,14 @@ textarea {
   border-color: var(--text-secondary);
 }
 
+.pill-input.is-invalid {
+  border-color: var(--danger);
+}
+
+.welcome-error {
+  text-align: center;
+}
+
 .pill-input-field {
   flex-grow: 1;
   align-self: stretch;
@@ -1969,6 +1977,15 @@ textarea {
   line-height: 1.45;
 }
 
+.settings-row-value.mono {
+  font-family: var(--mono);
+}
+
+.field.is-invalid,
+.field.is-invalid:focus {
+  border-color: var(--danger);
+}
+
 .settings-row-value {
   color: var(--text-secondary);
   font-size: var(--font-ui);
@@ -2132,8 +2149,8 @@ textarea {
 .connector-warning {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 10px;
+  padding: 10px 12px;
   border-radius: var(--radius);
   background-color: var(--surface);
   color: var(--text-secondary);
