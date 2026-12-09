@@ -1,3 +1,4 @@
+import type { storage } from "uxp";
 import type { Attachment, ContextChips } from "../agent/transcript";
 import { captureContext, projectName, renderContext, type ContextSnapshot } from "../ae/context";
 import { captureEnvironment } from "../ae/environment";
@@ -14,7 +15,8 @@ import { findTool, TOOLS } from "../tools/registry";
 import { SERVER_TOOL_SUMMARIES } from "../tools/server";
 import type { ToolOutcome } from "../tools/types";
 import { readHostTheme } from "./theme";
-import { copyIntoData } from "./files";
+import { copyIntoData, outputFolder, outputFolderPath } from "./files";
+import { dataFolder } from "../storage/files";
 
 const uxp = require("uxp");
 
@@ -34,6 +36,17 @@ function chipsOf(snapshot: ContextSnapshot): ContextChips {
     layers: snapshot.selected_layers.map((layer) => layer.name),
     time: snapshot.current_time ? `${snapshot.current_time.seconds}s` : null,
   };
+}
+
+async function writable(folder: () => Promise<storage.Folder>): Promise<string | null> {
+  try {
+    const file = await (await folder()).createFile(".expressive-check", { overwrite: true });
+    await file.write("ok", { format: uxp.storage.formats.utf8 });
+    await file.delete();
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 function readProject(): ProjectInfo {
@@ -58,6 +71,8 @@ export const handlers: Handlers = {
     return { text: renderContext(snapshot), chips: chipsOf(snapshot) };
   },
   captureEnvironment: () => captureEnvironment(),
+  contextSnapshot: () => captureContext(),
+  checkStorage: async () => ({ data: await writable(() => dataFolder([])), output: await writable(outputFolder), outputPath: outputFolderPath() }),
   listMentionables: (query) => listMentionables(query),
   describeTool: ({ name, input, language }) => {
     const tool = findTool(name);

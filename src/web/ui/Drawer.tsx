@@ -17,10 +17,10 @@ export function Drawer({ visible }: { visible: boolean }) {
       <div className="drawer-scrim" onClick={() => void controller.setDrawer(false)} />
       <div className="drawer">
         <div className="drawer-head">
-          <span className="logo" role="img" aria-label="EXPRESSIVE" />
           <Pressable className="icon-button" label={t("ui.close")} onPress={() => void controller.setDrawer(false)}>
             <Icon name="sidebarClose" />
           </Pressable>
+          <span className="logo" role="img" aria-label="EXPRESSIVE" />
         </div>
         <Pressable className="button button-primary drawer-new" onPress={() => controller.newChat()} disabled={agent.running}>
           <Icon name="plus" size={14} />

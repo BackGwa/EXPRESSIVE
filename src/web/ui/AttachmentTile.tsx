@@ -5,10 +5,12 @@ import { Pressable } from "./Pressable";
 
 export function AttachmentTile({ file, onRemove, removeLabel }: { file: Attachment; onRemove?: () => void; removeLabel?: string }) {
   const [failed, setFailed] = useState(false);
-  const extension = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".") + 1).toUpperCase() : "FILE";
+  const dot = file.name.lastIndexOf(".");
+  const extension = dot > 0 ? file.name.slice(dot + 1).toUpperCase() : "FILE";
+  const base = dot > 0 ? file.name.slice(0, dot) : file.name;
   const showPreview = !!file.preview && !failed;
   return (
-    <div className="tile" title={file.name}>
+    <div className={`tile${showPreview ? "" : " tile-file"}`} title={file.name}>
       {showPreview && file.kind === "image" && <img className="tile-media" src={file.preview!} onError={() => setFailed(true)} />}
       {showPreview && file.kind === "video" && (
         <>
@@ -18,7 +20,12 @@ export function AttachmentTile({ file, onRemove, removeLabel }: { file: Attachme
           </span>
         </>
       )}
-      {!showPreview && <span className="tile-extension">{extension}</span>}
+      {!showPreview && (
+        <span className="tile-file-text">
+          <span className="tile-file-name">{base}</span>
+          <span className="tile-extension">{extension}</span>
+        </span>
+      )}
       {onRemove && (
         <Pressable className="tile-remove" label={removeLabel} onPress={onRemove}>
           <Icon name="close" size={10} />

@@ -1,8 +1,10 @@
+import type { ContextSnapshot } from "../ae/context";
 import type { Attachment, ContextChips, TranscriptItem } from "../agent/transcript";
 import type { Language } from "../i18n";
 import type { HistoryEntry, ToolSpec } from "../providers/provider";
 import type { ToolAccess, ToolOutcome, ToolStage } from "../tools/types";
-import type { EffortSetting, Settings } from "./settings";
+import type { Effort } from "../providers/provider";
+import type { Settings } from "./settings";
 
 export interface HostTool extends ToolSpec {
   access: ToolAccess;
@@ -36,6 +38,12 @@ export interface SessionSummary {
 
 export type EnvironmentValues = Record<string, string>;
 
+export interface StorageCheck {
+  data: string | null;
+  output: string | null;
+  outputPath: string;
+}
+
 export interface MentionItem {
   kind: "layer" | "composition" | "footage";
   id: number;
@@ -50,6 +58,14 @@ export interface MemoryFile {
   modified: number;
 }
 
+export interface SessionUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  requests: number;
+}
+
 export interface SessionRecord {
   id: string;
   projectId: string;
@@ -58,7 +74,7 @@ export interface SessionRecord {
   updatedAt: number;
   providerId: string;
   model: string;
-  effort: EffortSetting;
+  effort: Effort;
   systemPrompt: string;
   tools: ToolSpec[];
   baseInstructions: string | null;
@@ -68,12 +84,15 @@ export interface SessionRecord {
   history: HistoryEntry[];
   transcript: TranscriptItem[];
   contextTokens: number;
+  usage?: SessionUsage;
 }
 
 export interface HostApi {
   hello(): { locale: string; tools: HostTool[]; theme: HostTheme };
   theme(): HostTheme;
   captureContext(): CapturedContext | null;
+  contextSnapshot(): ContextSnapshot;
+  checkStorage(): StorageCheck;
   captureEnvironment(): EnvironmentValues;
   listMentionables(query: string): MentionItem[];
   describeTool(params: { name: string; input: Record<string, unknown>; language: Language }): { summary: string; changes: string[] };

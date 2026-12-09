@@ -20,7 +20,6 @@ export function ContextUsage({ used, total, language }: { used: number; total: n
           transform="rotate(-90 8 8)"
         />
       </svg>
-      <span>{Math.round(ratio * 100)}%</span>
     </div>
   );
 }

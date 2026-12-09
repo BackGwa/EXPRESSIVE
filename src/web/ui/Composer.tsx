@@ -1,21 +1,38 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Attachment, Mention } from "../../agent/transcript";
 import type { MentionItem } from "../../shared/protocol";
+import type { MessageKey } from "../../i18n";
 import type { PermissionMode } from "../../shared/settings";
+import { COMMANDS, findCommand, matchOption, type Command, type CommandContext } from "../commands";
 import { ApprovalCard } from "./ApprovalCard";
 import { AttachmentTile } from "./AttachmentTile";
 import { ContextUsage } from "./ContextUsage";
 import { Dropdown } from "./Dropdown";
 import { Field } from "./Field";
 import { Icon } from "./icons";
-import { MentionPicker } from "./MentionPicker";
+import { Picker, type PickerRow } from "./Picker";
 import { ModelMenu } from "./ModelMenu";
 import { useAgentState, useAppState, useController, useT } from "./store";
 import { Pressable } from "./Pressable";
 import { QuestionCard } from "./QuestionCard";
 
+type Suggestion = { kind: "mention"; start: number; query: string } | { kind: "command"; query: string } | { kind: "argument"; command: Command; query: string };
 
+const LAYER_KINDS = ["text", "shape", "camera", "light", "null", "precomp", "adjustment", "solid", "footage", "placeholder"];
 
+function detect(value: string, caret: number): Suggestion | null {
+  if (value.startsWith("/") && !value.includes("\n")) {
+    const argument = value.match(/^\/(\S+)\s(.*)$/);
+    if (argument) {
+      const command = findCommand(argument[1]!);
+      return command?.options ? { kind: "argument", command, query: argument[2]! } : null;
+    }
+    const name = value.match(/^\/(\S*)$/);
+    if (name) return { kind: "command", query: name[1]! };
+  }
+  const mention = value.slice(0, caret).match(/(?:^|\s)@([^\s@]*)$/);
+  return mention ? { kind: "mention", start: caret - mention[1]!.length - 1, query: mention[1]! } : null;
+}
 
 export function Composer() {
   const t = useT();
@@ -25,25 +42,27 @@ export function Composer() {
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [mentions, setMentions] = useState<Mention[]>([]);
-  const [picker, setPicker] = useState<{ start: number; query: string } | null>(null);
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
   const [candidates, setCandidates] = useState<MentionItem[]>([]);
   const [active, setActive] = useState(0);
   const area = useRef<HTMLTextAreaElement | null>(null);
   const request = useRef(0);
   const restored = useRef<string | null>(null);
+  const context: CommandContext = { controller, t, language: app.language };
+  const mentionQuery = suggestion?.kind === "mention" ? suggestion.query : null;
 
   useEffect(() => {
-    if (!picker) {
+    if (mentionQuery === null) {
       setCandidates([]);
       return;
     }
     const id = ++request.current;
-    void controller.listMentionables(picker.query).then((items) => {
+    void controller.listMentionables(mentionQuery).then((items) => {
       if (id !== request.current) return;
       setCandidates(items);
       setActive(0);
     });
-  }, [picker?.query, picker === null]);
+  }, [mentionQuery]);
 
   useEffect(() => {
     const draft = agent.restoredDraft;
@@ -55,58 +74,125 @@ export function Composer() {
   const model = app.models.find((option) => option.id === app.settings.model) ?? null;
   const canSend = text.trim() !== "";
 
-  const submit = (now: boolean) => {
-    if (!canSend) return;
-    void controller.send(text.trim(), attachments, now, mentions);
+  const commands = suggestion?.kind === "command" ? COMMANDS.filter((command) => command.available?.(context) !== false && command.name.startsWith(suggestion.query.toLowerCase())) : [];
+  const options = suggestion?.kind === "argument" && suggestion.command.available?.(context) !== false ? matchOption(suggestion.command.options!(context), suggestion.query) : [];
+  const rows: PickerRow[] =
+    suggestion?.kind === "mention"
+      ? candidates.map((item) => ({
+          key: `${item.kind}-${item.id}`,
+          label: item.name,
+          detail: item.kind === "layer" && LAYER_KINDS.includes(item.detail) ? t(`kind.${item.detail}` as MessageKey) : item.detail,
+          group: item.kind === "layer" ? item.group : t(item.kind === "composition" ? "ui.mention.compositions" : "ui.mention.footage"),
+          icon: item.kind === "layer" ? "layers" : item.kind === "composition" ? "movie" : "file",
+        }))
+      : suggestion?.kind === "command"
+        ? commands.map((command) => ({ key: command.name, label: `/${command.name}`, detail: t(command.description) }))
+        : options.map((option) => ({ key: option.value, label: option.label, detail: option.detail, selected: option.selected }));
+
+  const reset = () => {
     setText("");
     setAttachments([]);
     setMentions([]);
-    setPicker(null);
+    setSuggestion(null);
+  };
+
+  const submit = (now: boolean) => {
+    if (!canSend) return;
+    void controller.send(text.trim(), attachments, now, mentions);
+    reset();
+  };
+
+  const focusEnd = (value: string) => {
+    requestAnimationFrame(() => {
+      area.current?.focus();
+      area.current?.setSelectionRange(value.length, value.length);
+    });
+  };
+
+  const execute = (command: Command, value: string | null) => {
+    void command.run(context, value);
+    setText("");
+    setSuggestion(null);
   };
 
   const change = (value: string) => {
     setText(value);
-    const caret = area.current?.selectionStart ?? value.length;
-    const match = value.slice(0, caret).match(/(?:^|\s)@([^\s@]*)$/);
-    setPicker(match ? { start: caret - match[1]!.length - 1, query: match[1]! } : null);
+    const next = detect(value, area.current?.selectionStart ?? value.length);
+    if (next?.kind === "argument" && suggestion?.kind !== "argument") void next.command.prepare?.(context);
+    setSuggestion(next);
+    setActive(0);
   };
 
-  const pick = (item: MentionItem) => {
-    if (!picker) return;
-    const end = picker.start + 1 + picker.query.length;
+  const pickMention = (item: MentionItem, start: number, query: string) => {
     const inserted = `@${item.name} `;
-    const next = text.slice(0, picker.start) + inserted + text.slice(end);
+    const next = text.slice(0, start) + inserted + text.slice(start + 1 + query.length);
     setText(next);
     setMentions((current) => [...current.filter((mention) => mention.label !== item.name), { label: item.name, reference: item.reference }]);
-    setPicker(null);
-    const caret = picker.start + inserted.length;
+    setSuggestion(null);
+    const caret = start + inserted.length;
     requestAnimationFrame(() => {
       area.current?.focus();
       area.current?.setSelectionRange(caret, caret);
     });
   };
 
+  const pick = (index: number) => {
+    if (suggestion?.kind === "mention") {
+      pickMention(candidates[index]!, suggestion.start, suggestion.query);
+    } else if (suggestion?.kind === "command") {
+      const command = commands[index]!;
+      if (!command.options) {
+        execute(command, null);
+        return;
+      }
+      const next = `/${command.name} `;
+      void command.prepare?.(context);
+      setText(next);
+      setSuggestion({ kind: "argument", command, query: "" });
+      setActive(0);
+      focusEnd(next);
+    } else if (suggestion?.kind === "argument") {
+      execute(suggestion.command, options[index]!.value);
+    }
+  };
+
+  const runTyped = (): boolean => {
+    const match = text.trim().match(/^\/(\S+)(?:\s+(.*))?$/);
+    const command = match ? findCommand(match[1]!) : undefined;
+    if (!match || !command) return false;
+    if (command.available?.(context) === false) return true;
+    if (!command.options) {
+      execute(command, null);
+      return true;
+    }
+    const wanted = (match[2] ?? "").trim().toLowerCase();
+    const option = command.options(context).find((candidate) => candidate.value.toLowerCase() === wanted || candidate.label.toLowerCase() === wanted);
+    if (option) execute(command, option.value);
+    return true;
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (picker && event.key === "Escape") {
+    if (suggestion && event.key === "Escape") {
       event.preventDefault();
-      setPicker(null);
+      setSuggestion(null);
       return;
     }
-    if (picker && candidates.length > 0) {
+    if (suggestion && rows.length > 0) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
-        setActive((current) => (current + step + candidates.length) % candidates.length);
+        setActive((current) => (current + step + rows.length) % rows.length);
         return;
       }
       if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
         event.preventDefault();
-        pick(candidates[active]!);
+        pick(Math.min(active, rows.length - 1));
         return;
       }
     }
     if (event.key !== "Enter" || event.shiftKey) return;
     event.preventDefault();
+    if (runTyped()) return;
     submit(agent.running && (event.metaKey || event.ctrlKey));
   };
 
@@ -133,8 +219,15 @@ export function Composer() {
           ))}
         </div>
       )}
-      {picker && candidates.length > 0 && <MentionPicker items={candidates} active={active} onPick={pick} onHover={setActive} />}
-      <div className="composer">
+      {suggestion && rows.length > 0 && <Picker rows={rows} active={Math.min(active, rows.length - 1)} onPick={pick} onHover={setActive} />}
+      <div
+        className="composer"
+        onMouseDown={(event) => {
+          if ((event.target as HTMLElement).closest('[role="button"], textarea, input')) return;
+          event.preventDefault();
+          area.current?.focus();
+        }}
+      >
         {attachments.length > 0 && (
           <div className="tiles">
             {attachments.map((file) => (
@@ -151,7 +244,7 @@ export function Composer() {
           <Pressable className="icon-button" label={t("ui.attach")} onPress={() => void attach()}>
             <Icon name="plus" />
           </Pressable>
-          <Field multiline autoGrow className="composer-input" placeholder={agent.running ? t("ui.sendNowHint") : t("ui.inputPlaceholder")} value={text} onChange={change} onKeyDown={onKeyDown} areaRef={area} onBlur={() => setPicker(null)} />
+          <Field multiline autoGrow className="composer-input" placeholder={agent.running ? t("ui.sendNowHint") : t("ui.inputPlaceholder")} value={text} onChange={change} onKeyDown={onKeyDown} areaRef={area} onBlur={() => setSuggestion(null)} />
           {agent.running && !canSend ? (
             <Pressable className="icon-button icon-button-stop" label={t("ui.stop")} onPress={() => controller.agent.stop()}>
               <Icon name="stop" size={12} tone="inverse" />
@@ -164,9 +257,6 @@ export function Composer() {
         </div>
       </div>
       <div className="controls">
-        {agent.session && agent.session.contextTokens > 0 && model?.contextWindow && (
-          <ContextUsage used={agent.session.contextTokens} total={model.contextWindow} language={app.language} />
-        )}
         {app.models.length > 0 && <ModelMenu />}
         <Dropdown<PermissionMode>
           value={app.settings.permissionMode}
@@ -176,6 +266,7 @@ export function Composer() {
           ]}
           onChange={(value) => void controller.updateSettings({ permissionMode: value })}
         />
+        {model?.contextWindow && <ContextUsage used={agent.session?.contextTokens ?? 0} total={model.contextWindow} language={app.language} />}
       </div>
     </div>
   );

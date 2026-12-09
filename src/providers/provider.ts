@@ -8,6 +8,7 @@ export interface ModelOption {
   id: string;
   label: string;
   line: string | null;
+  deprecated: boolean;
   contextWindow: number | null;
   maxOutputTokens: number | null;
   efforts: Effort[];
@@ -64,11 +65,19 @@ export type TurnEvent =
 
 export type StopKind = "end" | "tool_use" | "max_tokens" | "refusal" | "pause";
 
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
 export interface TurnOutcome {
   entry: HistoryEntry;
   stop: StopKind;
   toolCalls: ToolCall[];
   contextTokens: number;
+  usage: TokenUsage;
   refusalCategory: string | null;
 }
 

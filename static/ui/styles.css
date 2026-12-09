@@ -45,16 +45,23 @@
   --accent-soft: color-mix(in srgb, var(--host-accent) 16%, transparent);
   --accent-text: var(--host-accent-hover);
   --on-accent: #ffffff;
+  --on-overlay: #ffffff;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.45);
   --danger: #e39a8a;
   --danger-soft: rgba(227, 154, 138, 0.14);
   --ok: #7fbf8e;
   --warm: #c9b27a;
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius: 8px;
   --radius-lg: 12px;
   --font-body: 13px;
   --font-ui: 12px;
   --font-meta: 11px;
+  --font-tiny: 10px;
   --header-height: 40px;
   --mono: ui-monospace, Menlo, Consolas, monospace;
   --motion: 200ms;
@@ -84,7 +91,7 @@ body,
 
 ::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background-clip: padding-box;
   background-color: var(--border-strong);
 }
@@ -186,7 +193,7 @@ textarea {
 }
 
 .icon-button-stop:hover {
-  background-color: color-mix(in srgb, var(--text), #ffffff 30%);
+  background-color: color-mix(in srgb, var(--text), var(--bg) 20%);
 }
 
 .button {
@@ -308,8 +315,8 @@ textarea {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
+  width: 64px;
+  height: 64px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -322,26 +329,50 @@ textarea {
   object-fit: cover;
 }
 
+.tile-file {
+  padding: 4px;
+}
+
+.tile-file-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+
+.tile-file-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-tiny);
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .tile-extension {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--font-tiny);
   font-weight: 500;
 }
 
 .tile-badge {
   position: absolute;
-  color: #ffffff;
+  color: var(--on-overlay);
   left: 4px;
   bottom: 4px;
   display: flex;
   padding: 2px;
-  border-radius: 4px;
-  background-color: rgba(0, 0, 0, 0.6);
+  border-radius: var(--radius-xs);
+  background-color: var(--overlay);
 }
 
 .tile-remove {
   position: absolute;
-  color: #ffffff;
+  color: var(--on-overlay);
   top: 3px;
   right: 3px;
   display: flex;
@@ -349,8 +380,8 @@ textarea {
   justify-content: center;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
-  background-color: rgba(0, 0, 0, 0.6);
+  border-radius: var(--radius-xs);
+  background-color: var(--overlay);
   cursor: pointer;
 }
 
@@ -546,6 +577,7 @@ textarea {
 }
 
 .composer {
+  cursor: text;
   padding: 6px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -590,7 +622,7 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 2px;
   margin-top: 6px;
 }
@@ -599,7 +631,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin-right: auto;
+  margin-left: auto;
   padding: 0 6px;
   color: var(--text-secondary);
   font-size: var(--font-meta);
@@ -643,7 +675,7 @@ textarea {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background-color: var(--surface-raised);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   opacity: 0;
   transform: translateY(4px);
   transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease);
@@ -688,7 +720,7 @@ textarea {
 }
 
 .dropdown-up {
-  right: 0;
+  left: 0;
   bottom: calc(100% + 4px);
 }
 
@@ -738,23 +770,20 @@ textarea {
   background-color: var(--border);
 }
 
-.dropdown-back {
-  justify-content: flex-start;
-  gap: 6px;
-  color: var(--text-secondary);
-}
 
 .model-menu {
   min-width: 190px;
 }
 
-.model-menu-scroll {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-height: 240px;
+.model-submenu {
   overflow-y: auto;
+  animation: rise var(--motion) var(--ease);
 }
+
+.dropdown-item.is-active {
+  background-color: var(--hover);
+}
+
 
 .dropdown-item.is-selected {
   color: var(--accent-text);
@@ -801,7 +830,7 @@ textarea {
 .drawer-scrim {
   position: absolute;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.5);
+  background-color: var(--scrim);
   opacity: 0;
   transition: opacity var(--motion) var(--ease);
 }
@@ -827,7 +856,7 @@ textarea {
 .dialog-scrim {
   position: absolute;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.5);
+  background-color: var(--scrim);
   opacity: 0;
   transition: opacity var(--motion) var(--ease);
 }
@@ -842,7 +871,7 @@ textarea {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background-color: var(--surface-raised);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-dialog);
   opacity: 0;
   transform: scale(0.96);
   transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease);
@@ -888,6 +917,70 @@ textarea {
   padding: 12px 14px 14px;
 }
 
+.info-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: var(--font-ui);
+}
+
+.info-row svg {
+  align-self: center;
+}
+
+.info-key {
+  flex-shrink: 0;
+  width: 76px;
+  color: var(--text-secondary);
+}
+
+.info-value {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.info-line {
+  display: block;
+}
+
+.info-meta {
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+}
+
+.info-section {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+}
+
+.info-bar {
+  display: block;
+  height: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background-color: var(--border);
+}
+
+.info-bar i {
+  display: block;
+  height: 100%;
+  background-color: var(--text-secondary);
+}
+
+.dialog-body > .spinner {
+  margin: 12px auto;
+}
+
+.dialog-foot-start {
+  margin-right: auto;
+}
+
 .dialog .settings-editor {
   min-height: 220px;
 }
@@ -896,9 +989,9 @@ textarea {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   height: var(--header-height);
-  padding: 0 8px 0 16px;
+  padding: 0 8px;
 }
 
 .logo {
@@ -1137,7 +1230,7 @@ textarea {
 
 .md code {
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background-color: var(--surface-sunken);
   font-family: var(--mono);
   font-size: 0.88em;
@@ -1302,7 +1395,7 @@ textarea {
 }
 
 .indicator-check {
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 .indicator.is-checked {
@@ -1501,6 +1594,7 @@ textarea {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background-color: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
   animation: rise var(--motion) var(--ease);
 }
 

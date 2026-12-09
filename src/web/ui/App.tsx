@@ -1,6 +1,8 @@
 import { Composer } from "./Composer";
 import { Drawer } from "./Drawer";
 import { Icon } from "./icons";
+import { InfoDialogs } from "./InfoDialogs";
+import { KeyDialog } from "./KeyDialog";
 import { Settings } from "./Settings";
 import { useAgentState, useAppState, useController, useT } from "./store";
 import { Transcript } from "./Transcript";
@@ -15,7 +17,20 @@ export function App() {
   const drawer = usePresence(app.drawerOpen);
 
   if (!app.ready) return <div className="app" />;
-  if (app.view === "settings") return <div className={`app lang-${app.language}`}><Settings /></div>;
+  const dialogs = (
+    <>
+      <KeyDialog open={app.dialog === "key"} onClose={() => controller.setDialog(null)} />
+      <InfoDialogs dialog={app.dialog} onClose={() => controller.setDialog(null)} />
+    </>
+  );
+  if (app.view === "settings") {
+    return (
+      <div className={`app lang-${app.language}`}>
+        <Settings />
+        {dialogs}
+      </div>
+    );
+  }
 
   const transcript = agent.session?.transcript ?? [];
   return (
@@ -30,6 +45,7 @@ export function App() {
       <div className="main">{transcript.length > 0 && <Transcript items={transcript} running={agent.running} compact={app.settings.activityDisplay === "compact"} />}</div>
       <Composer />
       {drawer.mounted && <Drawer visible={drawer.visible} />}
+      {dialogs}
     </div>
   );
 }

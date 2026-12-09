@@ -25,8 +25,9 @@ function toModelOption(info: ModelInfo): ModelOption {
   const fallbackModels = (info as unknown as { allowed_fallback_models?: unknown }).allowed_fallback_models;
   return {
     id: info.id,
-    label: info.display_name,
+    label: info.display_name.replace(/^Claude\s+/, ""),
     line: info.line,
+    deprecated: info.lifecycle === "deprecated",
     contextWindow: info.max_input_tokens,
     maxOutputTokens: info.max_tokens,
     efforts: effort?.supported ? EFFORTS.filter((level) => effort[level]?.supported === true) : [],
@@ -180,6 +181,7 @@ async function runTurn(request: TurnRequest, onEvent: (event: TurnEvent) => void
       stop: (message.stop_reason && STOP_KINDS[message.stop_reason]) || "end",
       toolCalls,
       contextTokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + usage.output_tokens,
+      usage: { input: usage.input_tokens, output: usage.output_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0 },
       refusalCategory: message.stop_reason === "refusal" ? (message.stop_details?.category ?? null) : null,
     };
   } catch (error) {

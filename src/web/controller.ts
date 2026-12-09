@@ -2,13 +2,24 @@ import { Agent } from "../agent/agent";
 import type { Attachment, Mention } from "../agent/transcript";
 import { resolveLanguage, translator, type Language, type Translate } from "../i18n";
 import { provider } from "../providers";
-import type { ModelOption } from "../providers/provider";
-import type { HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary } from "../shared/protocol";
+import { EFFORTS, type ModelOption } from "../providers/provider";
+import type { ContextSnapshot } from "../ae/context";
+import type { HostTheme, HostTool, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
 import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
 import { callHost, onHostEvent } from "./host";
 import { runStage } from "./stages";
 
 export type View = "chat" | "settings";
+
+export type PanelDialog = "key" | "context" | "usage" | "doctor";
+
+export interface Diagnosis {
+  keyTail: string | null;
+  models: { count: number } | { error: string } | null;
+  selectedModel: string | null;
+  project: string;
+  storage: StorageCheck;
+}
 
 export interface AppState {
   ready: boolean;
@@ -21,6 +32,7 @@ export interface AppState {
   sessions: SessionSummary[];
   view: View;
   drawerOpen: boolean;
+  dialog: PanelDialog | null;
   error: string | null;
 }
 
@@ -61,6 +73,7 @@ export class Controller {
     sessions: [],
     view: "chat",
     drawerOpen: false,
+    dialog: null,
     error: null,
   };
   private readonly listeners = new Set<() => void>();
@@ -108,7 +121,8 @@ export class Controller {
       applyTheme(hello.theme);
       this.tools = hello.tools;
       this.locale = hello.locale;
-      const settings = await callHost("loadSettings");
+      const stored = await callHost("loadSettings");
+      const settings = { ...stored, effort: EFFORTS.includes(stored.effort) ? stored.effort : DEFAULT_SETTINGS.effort };
       this.apiKey = await callHost("loadApiKey");
       this.update({ settings, hasApiKey: !!this.apiKey, apiKeyTail: this.apiKey?.slice(-4) ?? null, language: resolveLanguage(settings.language, this.locale), ready: true });
       await this.refreshProject();
@@ -149,6 +163,25 @@ export class Controller {
     const session = this.agent.getState().session;
     if (session !== null && session.projectId !== project.id && !this.agent.getState().running) this.agent.openSession(null);
     this.update({ project, sessions: project.id ? await callHost("listSessions", project.id) : [] });
+  }
+
+  contextSnapshot(): Promise<ContextSnapshot> {
+    return callHost("contextSnapshot");
+  }
+
+  async diagnose(): Promise<Diagnosis> {
+    const apiKey = this.apiKey;
+    let models: Diagnosis["models"] = null;
+    if (apiKey) {
+      try {
+        models = { count: (await provider.listModels(apiKey)).length };
+      } catch (error) {
+        models = { error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    const selected = this.state.models.find((option) => option.id === this.state.settings.model);
+    const [project, storage] = await Promise.all([callHost("readProject"), callHost("checkStorage")]);
+    return { keyTail: apiKey ? apiKey.slice(-4) : null, models, selectedModel: selected?.label ?? null, project: project.name, storage };
   }
 
   listMentionables(query: string): Promise<MentionItem[]> {
@@ -199,16 +232,16 @@ export class Controller {
     if (open) await this.refreshProject();
   }
 
+  setDialog(dialog: PanelDialog | null): void {
+    this.update({ dialog, drawerOpen: false });
+  }
+
   setView(view: View): void {
     this.update({ view, drawerOpen: false });
   }
 
   async updateSettings(patch: Partial<Settings>): Promise<void> {
     const settings = { ...this.state.settings, ...patch };
-    if (patch.model && settings.effort !== "default") {
-      const model = this.state.models.find((option) => option.id === patch.model);
-      if (model && !model.efforts.includes(settings.effort)) settings.effort = "default";
-    }
     this.update({ settings, language: resolveLanguage(settings.language, this.locale) });
     await callHost("saveSettings", settings);
   }

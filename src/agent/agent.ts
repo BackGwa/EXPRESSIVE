@@ -1,9 +1,9 @@
 import type { MessageKey } from "../i18n";
 import SYSTEM_PROMPT from "../prompts/system.md";
 import { provider } from "../providers";
-import { ProviderError, type ModelOption, type ToolCall, type ToolResultInput, type ToolSpec, type TurnEvent, type UserInput } from "../providers/provider";
+import { ProviderError, type Effort, type ModelOption, type ToolCall, type ToolResultInput, type ToolSpec, type TurnEvent, type UserInput } from "../providers/provider";
 import type { CapturedContext, EnvironmentValues, HostTool, SessionRecord } from "../shared/protocol";
-import type { EffortSetting, PermissionMode } from "../shared/settings";
+import { effectiveEffort, type PermissionMode } from "../shared/settings";
 import { readQuestions, type Answer } from "../tools/ask-user";
 import type { ToolOutcome, ToolStage } from "../tools/types";
 import { randomId } from "../util/id";
@@ -12,7 +12,7 @@ import type { AppliedState, Attachment, Mention, ToolItem, ToolStatus, Transcrip
 
 export interface AgentEnvironment {
   apiKey(): string | null;
-  preferences(): { model: string; effort: EffortSetting; permissionMode: PermissionMode };
+  preferences(): { model: string; effort: Effort; permissionMode: PermissionMode };
   model(id: string): ModelOption | null;
   instructions(): string | null;
   tools(): HostTool[];
@@ -302,7 +302,7 @@ export class Agent {
           {
             apiKey,
             model,
-            effort: session.effort === "default" ? null : session.effort,
+            effort: effectiveEffort(model, session.effort),
             system: session.systemPrompt,
             environment: session.baseEnvironment ? renderEnvironment(session.baseEnvironment) : null,
             instructions: session.baseInstructions,
@@ -322,6 +322,14 @@ export class Agent {
       this.closeBlock();
       this.mutate((current) => {
         current.contextTokens = outcome.contextTokens;
+        const total = current.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, requests: 0 };
+        current.usage = {
+          input: total.input + outcome.usage.input,
+          output: total.output + outcome.usage.output,
+          cacheRead: total.cacheRead + outcome.usage.cacheRead,
+          cacheWrite: total.cacheWrite + outcome.usage.cacheWrite,
+          requests: total.requests + 1,
+        };
       });
 
       if (outcome.stop === "refusal") {

@@ -1,13 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { MessageKey } from "../../i18n";
 import type { ModelOption } from "../../providers/provider";
-import type { EffortSetting } from "../../shared/settings";
+import type { Effort } from "../../providers/provider";
+import { effectiveEffort } from "../../shared/settings";
 import { Icon } from "./icons";
 import { usePresence } from "./presence";
 import { Pressable } from "./Pressable";
 import { useAppState, useController, useT } from "./store";
 
-type View = "main" | "effort" | "more";
+type Submenu = "effort" | "more";
+
+const SUBMENU_ROOM = 180;
+const EDGE = 8;
+
+function submenuPlacement(row: DOMRect): CSSProperties {
+  const bottom = Math.max(EDGE, window.innerHeight - row.bottom - 4);
+  const maxHeight = window.innerHeight - bottom - EDGE;
+  if (window.innerWidth - row.right - EDGE >= SUBMENU_ROOM) return { position: "fixed", left: row.right + 4, bottom, maxHeight };
+  if (row.left - EDGE >= SUBMENU_ROOM) return { position: "fixed", right: window.innerWidth - row.left + 4, bottom, maxHeight };
+  return { position: "fixed", right: EDGE, bottom, maxHeight, maxWidth: window.innerWidth - EDGE * 2 };
+}
 
 function splitModels(models: ModelOption[]): { primary: ModelOption[]; more: ModelOption[] } {
   const lines = new Set<string>();
@@ -29,12 +41,13 @@ export function ModelMenu() {
   const controller = useController();
   const app = useAppState();
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<View>("main");
+  const [sub, setSub] = useState<{ name: Submenu; rect: DOMRect } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const menu = usePresence(open);
   const model = app.models.find((option) => option.id === app.settings.model) ?? null;
   const { primary, more } = splitModels(app.models);
-  const effortLabel = (effort: EffortSetting) => t(`effort.${effort}` as MessageKey);
+  const effortLabel = (effort: Effort) => t(`effort.${effort}` as MessageKey);
+  const currentEffort = effectiveEffort(model, app.settings.effort);
 
   useEffect(() => {
     if (!open) return;
@@ -46,29 +59,36 @@ export function ModelMenu() {
   }, [open]);
 
   const toggle = () => {
-    setView("main");
+    setSub(null);
     setOpen(!open);
   };
   const chooseModel = (id: string) => {
     setOpen(false);
     void controller.updateSettings({ model: id });
   };
-  const chooseEffort = (effort: EffortSetting) => {
+  const chooseEffort = (effort: Effort) => {
     setOpen(false);
     void controller.updateSettings({ effort });
   };
+  const openSub = (name: Submenu, element: HTMLElement) => setSub({ name, rect: element.getBoundingClientRect() });
 
-  const modelRow = (option: ModelOption) => (
-    <Pressable key={option.id} className={`dropdown-item${option.id === model?.id ? " is-selected" : ""}`} onPress={() => chooseModel(option.id)}>
-      <span>{option.label}</span>
-      {option.id === model?.id && <Icon name="check" size={12} />}
-    </Pressable>
+  const modelRow = (option: ModelOption, hoverCloses: boolean) => (
+    <div key={option.id} onMouseEnter={hoverCloses ? () => setSub(null) : undefined}>
+      <Pressable className={`dropdown-item${option.id === model?.id ? " is-selected" : ""}`} onPress={() => chooseModel(option.id)}>
+        <span className="grow">{option.label}</span>
+        {option.deprecated && <span className="dropdown-item-value">{t("ui.model.deprecated")}</span>}
+        {option.id === model?.id && <Icon name="check" size={12} />}
+      </Pressable>
+    </div>
   );
-  const back = (label: string) => (
-    <Pressable className="dropdown-item dropdown-back" onPress={() => setView("main")}>
-      <Icon name="back" size={12} />
-      <span className="grow">{label}</span>
-    </Pressable>
+  const subRow = (name: Submenu, label: string, value?: string) => (
+    <div onMouseEnter={(event) => openSub(name, event.currentTarget)} onClick={(event) => openSub(name, event.currentTarget)}>
+      <Pressable className={`dropdown-item${sub?.name === name ? " is-active" : ""}`} onPress={() => undefined}>
+        <span className="grow">{label}</span>
+        {value && <span className="dropdown-item-value">{value}</span>}
+        <Icon name="chevronRight" size={12} />
+      </Pressable>
+    </div>
   );
   const showEffort = model !== null && model.efforts.length > 0;
 
@@ -76,47 +96,27 @@ export function ModelMenu() {
     <div ref={root} className="dropdown">
       <Pressable className="dropdown-trigger" onPress={toggle}>
         <span>{model?.label ?? ""}</span>
-        {showEffort && app.settings.effort !== "default" && <span className="dropdown-trigger-value">{effortLabel(app.settings.effort)}</span>}
+        {currentEffort && <span className="dropdown-trigger-value">{effortLabel(currentEffort)}</span>}
         <Icon name="chevronDown" size={12} />
       </Pressable>
       {menu.mounted && (
         <div className={`dropdown-menu dropdown-up model-menu${menu.visible ? " is-open" : ""}`}>
-          {view === "main" && (
-            <>
-              {primary.map(modelRow)}
-              {(showEffort || more.length > 0) && <div className="dropdown-separator" />}
-              {showEffort && (
-                <Pressable className="dropdown-item" onPress={() => setView("effort")}>
-                  <span className="grow">{t("ui.effort")}</span>
-                  <span className="dropdown-item-value">{effortLabel(app.settings.effort)}</span>
-                  <Icon name="chevronRight" size={12} />
+          {primary.map((option) => modelRow(option, true))}
+          {(showEffort || more.length > 0) && <div className="dropdown-separator" />}
+          {showEffort && currentEffort && subRow("effort", t("ui.effort"), effortLabel(currentEffort))}
+          {more.length > 0 && subRow("more", t("ui.moreModels"))}
+        </div>
+      )}
+      {open && sub && (
+        <div className="dropdown-menu model-menu model-submenu is-open" style={submenuPlacement(sub.rect)}>
+          {sub.name === "effort" && model
+            ? model.efforts.map((effort) => (
+                <Pressable key={effort} className={`dropdown-item${effort === currentEffort ? " is-selected" : ""}`} onPress={() => chooseEffort(effort)}>
+                  <span className="grow">{effortLabel(effort)}</span>
+                  {effort === currentEffort && <Icon name="check" size={12} />}
                 </Pressable>
-              )}
-              {more.length > 0 && (
-                <Pressable className="dropdown-item" onPress={() => setView("more")}>
-                  <span className="grow">{t("ui.moreModels")}</span>
-                  <Icon name="chevronRight" size={12} />
-                </Pressable>
-              )}
-            </>
-          )}
-          {view === "effort" && model && (
-            <>
-              {back(t("ui.effort"))}
-              {(["default", ...model.efforts] as EffortSetting[]).map((effort) => (
-                <Pressable key={effort} className={`dropdown-item${effort === app.settings.effort ? " is-selected" : ""}`} onPress={() => chooseEffort(effort)}>
-                  <span>{effortLabel(effort)}</span>
-                  {effort === app.settings.effort && <Icon name="check" size={12} />}
-                </Pressable>
-              ))}
-            </>
-          )}
-          {view === "more" && (
-            <>
-              {back(t("ui.moreModels"))}
-              <div className="model-menu-scroll">{more.map(modelRow)}</div>
-            </>
-          )}
+              ))
+            : more.map((option) => modelRow(option, false))}
         </div>
       )}
     </div>
