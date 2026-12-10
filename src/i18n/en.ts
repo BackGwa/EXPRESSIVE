@@ -250,7 +250,7 @@ export const en = {
   "ui.settings.rendering": "Rendering",
   "ui.settings.renderingDescription": "Allows EXPRESSIVE to render the render queue.",
   "ui.settings.sessionReference": "Session reference",
-  "ui.settings.sessionReferenceDescription": "Allows EXPRESSIVE to find and read earlier conversations in this project.",
+  "ui.settings.sessionReferenceDescription": "Allows EXPRESSIVE to find and read earlier conversations, including those from other projects.",
   "ui.settings.tab.about": "About",
   "ui.settings.version": "Version",
   "ui.settings.license": "License",

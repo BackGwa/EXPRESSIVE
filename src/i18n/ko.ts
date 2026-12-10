@@ -252,7 +252,7 @@ export const ko: Record<MessageKey, string> = {
   "ui.settings.rendering": "렌더링",
   "ui.settings.renderingDescription": "EXPRESSIVE가 렌더 큐를 렌더링하도록 허용합니다.",
   "ui.settings.sessionReference": "세션 참조",
-  "ui.settings.sessionReferenceDescription": "EXPRESSIVE가 이 프로젝트의 이전 대화를 찾아 읽도록 허용합니다.",
+  "ui.settings.sessionReferenceDescription": "EXPRESSIVE가 다른 프로젝트를 포함한 이전 대화를 찾아 읽도록 허용합니다.",
   "ui.settings.tab.about": "정보",
   "ui.settings.version": "버전",
   "ui.settings.license": "라이선스",

@@ -252,7 +252,7 @@ export const ja: Record<MessageKey, string> = {
   "ui.settings.rendering": "レンダリング",
   "ui.settings.renderingDescription": "EXPRESSIVE がレンダーキューをレンダリングすることを許可します。",
   "ui.settings.sessionReference": "セッション参照",
-  "ui.settings.sessionReferenceDescription": "EXPRESSIVE がこのプロジェクトの以前の会話を検索して読むことを許可します。",
+  "ui.settings.sessionReferenceDescription": "EXPRESSIVE が他のプロジェクトを含む以前の会話を検索して読むことを許可します。",
   "ui.settings.tab.about": "情報",
   "ui.settings.version": "バージョン",
   "ui.settings.license": "ライセンス",
