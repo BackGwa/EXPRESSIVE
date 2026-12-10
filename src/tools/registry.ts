@@ -10,7 +10,9 @@ import { openInViewer } from "./read/viewer";
 import { alignLayers } from "./write/align";
 import { downloadFile } from "./write/download";
 import { setEaseCurve } from "./write/ease-curve";
+import { setGradient } from "./write/gradient";
 import { drawShape } from "./write/draw-shape";
+import { traceImage } from "./write/trace";
 import { splitText, textToShapes } from "./write/decompose";
 import { splitShapes } from "./write/split-shapes";
 import { getCompHierarchy } from "./read/hierarchy";
@@ -23,6 +25,7 @@ import { applyPreset, duplicateComp, editFootage, editParagraphs } from "./write
 import { getComp } from "./read/comp";
 import { getKeyframes } from "./read/keyframes";
 import { getLayerFrame, getMediaFrame, getMediaFrames, getMediaInfo } from "./read/media";
+import { getModelInfo } from "./read/model";
 import { getCameraView, getSceneMap } from "./read/scene";
 import { getProject } from "./read/project";
 import { getProperties } from "./read/properties";
@@ -59,6 +62,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   getLayerFrame,
   getCameraView,
   getSceneMap,
+  getModelInfo,
   sampleColors,
   findEmptyAreas,
   compareFrames,
@@ -89,6 +93,8 @@ export const TOOLS: readonly ToolDefinition[] = [
   retimeKeyframes,
   setEaseCurve,
   drawShape,
+  traceImage,
+  setGradient,
   splitText,
   textToShapes,
   splitShapes,

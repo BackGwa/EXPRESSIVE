@@ -11,7 +11,7 @@ function hex(rgb: number[]): string {
   return `#${rgb.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
 }
 
-export function describe(rgb: number[]): Record<string, unknown> {
+export function describe(rgb: number[]): { hex: string; rgb: number[] } {
   return { hex: hex(rgb), rgb: rgb.map((value) => round(value / 255)) };
 }
 

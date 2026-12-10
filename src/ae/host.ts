@@ -88,6 +88,7 @@ const LAYER_KINDS: Record<string, string> = {
   "ADBE Vector Layer": "shape",
   "ADBE Camera Layer": "camera",
   "ADBE Light Layer": "light",
+  "ADBE 3D Model Layer": "model",
 };
 
 export function layerKind(layer: Layer): string {

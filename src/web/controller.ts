@@ -104,6 +104,7 @@ export class Controller {
   private contextRequest = 0;
 
   constructor() {
+    const runTool = (name: string, input: Record<string, unknown>) => callHost("runTool", { name, input });
     this.agent = new Agent({
       apiKey: () => this.apiKey,
       preferences: () => this.state.settings,
@@ -119,8 +120,8 @@ export class Controller {
       captureContext: () => callHost("captureContext"),
       captureEnvironment: () => callHost("captureEnvironment"),
       describeTool: (name, input) => callHost("describeTool", { name, input, language: this.state.language }),
-      runTool: (name, input) => callHost("runTool", { name, input }),
-      runStage,
+      runTool,
+      runStage: (stage, input, prepared) => runStage(stage, input, prepared, runTool),
       saveSession: (session) => callHost("saveSession", session),
     });
     onHostEvent((event) => {

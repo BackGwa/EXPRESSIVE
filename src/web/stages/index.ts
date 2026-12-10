@@ -5,6 +5,7 @@ import { sampleImageColors } from "./colors";
 import { compareImages } from "./compare";
 import { drawSceneMap } from "./scene";
 import { analyzeSongFile } from "./song";
+import { traceImage } from "./trace";
 import { errorMessage } from "../../util/error";
 
 function parsePrepared(outcome: ToolOutcome): Record<string, unknown> {
@@ -12,7 +13,9 @@ function parsePrepared(outcome: ToolOutcome): Record<string, unknown> {
   return text ? (JSON.parse(text.text) as Record<string, unknown>) : {};
 }
 
-async function analyze(stage: ToolStage, input: Record<string, unknown>, prepared: Record<string, unknown>): Promise<ToolOutcome> {
+type RunTool = (name: string, input: Record<string, unknown>) => Promise<ToolOutcome>;
+
+async function analyze(stage: ToolStage, input: Record<string, unknown>, prepared: Record<string, unknown>, runTool: RunTool): Promise<ToolOutcome> {
   switch (stage) {
     case "compare":
       return compareImages(prepared, input);
@@ -26,12 +29,14 @@ async function analyze(stage: ToolStage, input: Record<string, unknown>, prepare
       return jsonResult(await findEmptyAreas(prepared, input));
     case "scene":
       return drawSceneMap(prepared);
+    case "trace":
+      return traceImage(prepared, input, runTool);
   }
 }
 
-export async function runStage(stage: ToolStage, input: Record<string, unknown>, outcome: ToolOutcome): Promise<ToolOutcome> {
+export async function runStage(stage: ToolStage, input: Record<string, unknown>, outcome: ToolOutcome, runTool: RunTool): Promise<ToolOutcome> {
   try {
-    return await analyze(stage, input, parsePrepared(outcome));
+    return await analyze(stage, input, parsePrepared(outcome), runTool);
   } catch (error) {
     return jsonError({ code: `${stage}_analysis_failed`, message: errorMessage(error) });
   }
