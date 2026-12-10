@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 const EDGE = 14;
 const MIN_THUMB = 24;
 const HIDE_AFTER = 900;
+const OPT_OUT = "no-scrollbar";
 
 interface Thumb {
   left: number;
@@ -10,8 +11,13 @@ interface Thumb {
   height: number;
 }
 
+function hasThumb(element: HTMLElement): boolean {
+  return element.scrollHeight > element.clientHeight && !element.classList.contains(OPT_OUT);
+}
+
 function scrollableAncestor(node: EventTarget | null): HTMLElement | null {
   for (let element = node instanceof HTMLElement ? node : null; element; element = element.parentElement) {
+    if (element.classList.contains(OPT_OUT)) continue;
     const overflow = getComputedStyle(element).overflowY;
     if ((overflow === "auto" || overflow === "scroll") && element.scrollHeight > element.clientHeight) return element;
   }
@@ -45,7 +51,7 @@ export function OverlayScrollbar() {
     };
     const onScroll = (event: Event) => {
       const element = event.target;
-      if (element instanceof HTMLElement && element.scrollHeight > element.clientHeight) show(element);
+      if (element instanceof HTMLElement && hasThumb(element)) show(element);
     };
     const onMove = (event: globalThis.PointerEvent) => {
       if (dragging.current) return;

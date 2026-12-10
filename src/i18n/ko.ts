@@ -348,7 +348,7 @@ export const ko: Record<MessageKey, string> = {
   "ui.reject": "거부",
   "ui.rejectReason": "거부 사유",
   "ui.sendRejection": "거부 보내기",
-  "ui.answer": "답하기",
+  "ui.answer": "제출",
   "ui.otherAnswer": "직접 입력",
   "ui.status.rejected": "거부됨",
   "ui.status.interrupted": "중단됨",

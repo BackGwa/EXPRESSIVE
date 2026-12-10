@@ -346,7 +346,7 @@ export const en = {
   "ui.reject": "Reject",
   "ui.rejectReason": "Reason",
   "ui.sendRejection": "Send rejection",
-  "ui.answer": "Answer",
+  "ui.answer": "Submit",
   "ui.otherAnswer": "Write my own answer",
   "ui.status.rejected": "Rejected",
   "ui.status.interrupted": "Stopped",

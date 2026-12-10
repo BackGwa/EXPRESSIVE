@@ -348,7 +348,7 @@ export const ja: Record<MessageKey, string> = {
   "ui.reject": "拒否",
   "ui.rejectReason": "拒否の理由",
   "ui.sendRejection": "拒否を送信",
-  "ui.answer": "回答",
+  "ui.answer": "送信",
   "ui.otherAnswer": "自分で入力",
   "ui.status.rejected": "拒否済み",
   "ui.status.interrupted": "停止済み",
