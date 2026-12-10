@@ -13,6 +13,7 @@ import { setEaseCurve } from "./write/ease-curve";
 import { drawShape } from "./write/draw-shape";
 import { splitText, textToShapes } from "./write/decompose";
 import { splitShapes } from "./write/split-shapes";
+import { pathOperations } from "./write/path-operations";
 import { getCompHierarchy } from "./read/hierarchy";
 import { compareFrames } from "./read/compare";
 import { listFolder, readFile } from "./read/files";
@@ -94,6 +95,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   splitText,
   textToShapes,
   splitShapes,
+  pathOperations,
   saveFrame,
   downloadFile,
   runScript,

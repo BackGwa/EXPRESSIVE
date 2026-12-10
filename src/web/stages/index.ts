@@ -4,6 +4,7 @@ import { analyzeAudioFile } from "./audio";
 import { sampleImageColors } from "./colors";
 import { compareImages } from "./compare";
 import { drawSceneMap } from "./scene";
+import { runPathOperation } from "./paths";
 import { analyzeSongFile } from "./song";
 import { errorMessage } from "../../util/error";
 
@@ -26,6 +27,8 @@ async function analyze(stage: ToolStage, input: Record<string, unknown>, prepare
       return jsonResult(await findEmptyAreas(prepared, input));
     case "scene":
       return drawSceneMap(prepared);
+    case "paths":
+      return runPathOperation(prepared, input);
   }
 }
 

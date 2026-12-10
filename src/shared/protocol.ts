@@ -2,6 +2,7 @@ import type { Attachment, TranscriptItem } from "../agent/transcript";
 import type { Language } from "../i18n";
 import type { Effort, HistoryEntry, ToolSpec } from "../providers/provider";
 import type { ToolAccess, ToolFeature, ToolOutcome, ToolStage } from "../tools/types";
+import type { PathOperationWrite } from "../tools/write/path-operations";
 import type { ConnectorConfig, Settings, ThemeSetting } from "./settings";
 
 export interface HostTool extends ToolSpec {
@@ -122,6 +123,7 @@ export interface HostApi {
   listMentionables(query: string): MentionItem[];
   describeTool(params: { name: string; input: Record<string, unknown>; language: Language }): { summary: string; changes: string[] };
   runTool(params: { name: string; input: Record<string, unknown> }): ToolOutcome;
+  writePathOperation(params: PathOperationWrite): ToolOutcome;
   loadSettings(): Settings;
   saveSettings(settings: Settings): void;
   loadApiKey(): string | null;

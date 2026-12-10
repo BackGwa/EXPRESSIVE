@@ -35,7 +35,7 @@ interface Gradient {
 
 type Paint = number[] | Gradient;
 
-interface Drawing {
+export interface Drawing {
   name: string;
   paths: PathShape[];
   fill: Paint | null;
@@ -110,7 +110,7 @@ function contentsOf(layer: Layer): PropertyGroup {
   return layer.property("ADBE Root Vectors Group") as PropertyGroup;
 }
 
-function addShapeGroup(layer: Layer, drawing: Drawing): Record<string, unknown> {
+export function addShapeGroup(layer: Layer, drawing: Drawing): Record<string, unknown> {
   const contents = contentsOf(layer);
   const group = contents.addProperty("ADBE Vector Group") as PropertyGroup;
   const position = group.propertyIndex;
@@ -236,7 +236,7 @@ function existingShapeLayer(input: Input): Layer {
   return layer;
 }
 
-function newShapeLayer(comp: CompItem, name: string): Layer {
+export function newShapeLayer(comp: CompItem, name: string): Layer {
   const layer = comp.layers.addShape();
   placeAtOrigin(layer, name);
   return layer;

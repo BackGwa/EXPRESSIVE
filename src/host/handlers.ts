@@ -17,6 +17,7 @@ import { findTool, TOOLS } from "../tools/registry";
 import { findSessions } from "../tools/read/sessions";
 import { SERVER_TOOL_SUMMARIES } from "../tools/server";
 import { jsonError } from "../tools/types";
+import { writePathOperation } from "../tools/write/path-operations";
 import { callConnectorTool, connectorToolOf, syncConnectors } from "./connectors";
 import { errorMessage } from "../util/error";
 import { copyIntoData, outputFolder, outputFolderPath } from "./files";
@@ -82,6 +83,7 @@ export const handlers: Handlers = {
       return jsonError(toErrorPayload(error));
     }
   },
+  writePathOperation,
   loadSettings,
   saveSettings,
   loadApiKey,
