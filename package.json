@@ -2,7 +2,7 @@
   "name": "expressive",
   "version": "1.0.0",
   "private": true,
-  "description": "An AI agent panel for After Effects that works with your own Claude API key.",
+  "description": "EXPRESSIVE, an agentic editing system for After Effects",
   "license": "Apache-2.0",
   "scripts": {
     "build": "node build.mjs",
