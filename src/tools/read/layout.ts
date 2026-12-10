@@ -1,13 +1,40 @@
 import { compBounds, layerRect } from "../../ae/bounds";
+import type { Layer } from "aftereffects";
 import { findLayer } from "../../ae/host";
+import { worldCorners, type Vector } from "../../ae/scene";
 import { round } from "../../ae/time";
 import boundsDescription from "../../prompts/tools/get_layer_bounds.md";
 import cornerDescription from "../../prompts/tools/corner_pin_from_points.md";
 import { layerLabel } from "../describe";
 import { ToolError } from "../errors";
-import { list, num, numbers, optBool } from "../input";
+import { has, list, num, numbers, oneOf, optBool } from "../input";
 import type { ToolDefinition } from "../types";
+import { runWrite } from "../write/run-write";
 import { runRead } from "./run-read";
+
+const BOUNDS_SPACES = ["comp", "world"] as const;
+
+function worldCornersById(layers: Layer[], includeExtents: boolean): Map<number, Vector[]> {
+  const corners = new Map<number, Vector[]>();
+  const comps = new Map(layers.map((layer) => [layer.containingComp.id, layer.containingComp]));
+  for (const comp of comps.values()) {
+    const inComp = layers.filter((layer) => layer.containingComp.id === comp.id);
+    worldCorners(comp, inComp, includeExtents).forEach((points, index) => corners.set(inComp[index]!.id, points));
+  }
+  return corners;
+}
+
+function measure(layer: Layer, includeExtents: boolean): Record<string, unknown> {
+  const rect = layerRect(layer, includeExtents);
+  return {
+    layer_id: layer.id,
+    name: layer.name,
+    time: round(layer.containingComp.time),
+    source_rect: { left: round(rect.left, 2), top: round(rect.top, 2), width: round(rect.width, 2), height: round(rect.height, 2) },
+    comp_bounds: compBounds(layer, includeExtents),
+    comp_size: [layer.containingComp.width, layer.containingComp.height],
+  };
+}
 
 const point = { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 };
 
@@ -20,6 +47,7 @@ export const getLayerBounds: ToolDefinition = {
     properties: {
       layer_ids: { type: "array", items: { type: "integer" }, minItems: 1 },
       include_extents: { type: "boolean", description: "Include stroke and shape extents. Default true." },
+      space: { type: "string", enum: [...BOUNDS_SPACES], description: "\"world\" also returns each layer's four corners in the composition's 3D space. Default \"comp\"." },
     },
     required: ["layer_ids"],
   },
@@ -28,21 +56,21 @@ export const getLayerBounds: ToolDefinition = {
     return t("tool.get_layer_bounds", { target: ids.length === 1 ? layerLabel(ids[0]) : String(ids.length) });
   },
   execute(input) {
-    return runRead(() => {
-      const extents = optBool(input, "include_extents") ?? true;
+    const extents = optBool(input, "include_extents") ?? true;
+    const layers = () => list(input, "layer_ids").map((id) => findLayer(Number(id)));
+    if (!has(input, "space") || oneOf(input, "space", BOUNDS_SPACES) === "comp") {
+      return runRead(() => ({ layers: layers().map((layer) => measure(layer, extents)) }));
+    }
+    return runWrite("EXPRESSIVE: inspect scene", () => {
+      const measured = layers();
+      const bounds = measured.map((layer) => measure(layer, extents));
+      const corners = worldCornersById(measured, extents);
       return {
-        layers: list(input, "layer_ids").map((id) => {
-          const layer = findLayer(Number(id));
-          const rect = layerRect(layer, extents);
-          return {
-            layer_id: layer.id,
-            name: layer.name,
-            time: round(layer.containingComp.time),
-            source_rect: { left: round(rect.left, 2), top: round(rect.top, 2), width: round(rect.width, 2), height: round(rect.height, 2) },
-            comp_bounds: compBounds(layer, extents),
-            comp_size: [layer.containingComp.width, layer.containingComp.height],
-          };
-        }),
+        layers: measured.map((layer, index) => ({
+          ...bounds[index],
+          three_d: layer.threeDLayer === true,
+          world_corners: corners.get(layer.id)!.map((corner) => corner.map((value) => round(value, 2))),
+        })),
       };
     });
   },

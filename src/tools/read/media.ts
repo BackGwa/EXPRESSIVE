@@ -163,13 +163,14 @@ export const getLayerFrame: ToolDefinition = {
     type: "object",
     properties: {
       comp_id: { type: "integer" },
-      layer_ids: { type: "array", items: { type: "integer" }, minItems: 1, description: "Layers of this composition to show or to leave out." },
+      layer_ids: { type: "array", items: { type: "integer" }, minItems: 1, description: "Layers of this composition to show or to leave out. Leave out to draw every layer." },
+      camera_id: { type: "integer", description: "Camera layer of this composition to look through instead of the active camera." },
       mode: { type: "string", enum: [...LAYER_FRAME_MODES], description: "\"only\" shows just these layers; \"without\" shows everything except them. Default \"only\"." },
       time: { type: "number", description: "Time in seconds within the composition. Default its current time." },
       crop: cropSchema,
       draft: { type: "boolean", description: "Render at draft quality for speed. Default false." },
     },
-    required: ["comp_id", "layer_ids"],
+    required: ["comp_id"],
   },
   summarize(input, t) {
     return t("tool.get_layer_frame", { comp: itemLabel(input.comp_id) });
@@ -178,29 +179,38 @@ export const getLayerFrame: ToolDefinition = {
     return inspect(async () => {
       const comp = findComp(num(input, "comp_id"));
       const mode = has(input, "mode") ? oneOf(input, "mode", LAYER_FRAME_MODES) : "only";
-      const chosen = list(input, "layer_ids").map((id) => findLayer(Number(id)));
-      const outsider = chosen.find((layer) => layer.containingComp.id !== comp.id);
+      if (!has(input, "layer_ids") && !has(input, "camera_id")) throw new ToolError("invalid_input", "Give layer_ids, camera_id or both.");
+      const chosen = has(input, "layer_ids") ? list(input, "layer_ids").map((id) => findLayer(Number(id))) : [];
+      const camera = has(input, "camera_id") ? findLayer(num(input, "camera_id")) : null;
+      const outsider = [...chosen, ...(camera ? [camera] : [])].find((layer) => layer.containingComp.id !== comp.id);
       if (outsider) throw new ToolError("layer_not_in_comp", `Layer ${outsider.id} ("${outsider.name}") is not in "${comp.name}".`);
+      if (camera && layerKind(camera) !== "camera") throw new ToolError("not_a_camera", `Layer ${camera.id} ("${camera.name}") is not a camera.`);
       const time = optNum(input, "time") ?? comp.time;
       checkTime(comp, time);
+      if (camera && (time < camera.inPoint || time >= camera.outPoint)) {
+        throw new ToolError("camera_not_active", `Camera "${camera.name}" does not exist at ${time}s; it runs from ${round(camera.inPoint)}s to ${round(camera.outPoint)}s.`);
+      }
       const crop = readCrop(input, comp);
       const chosenIndexes = new Set(chosen.map((layer) => layer.index));
       const copy = comp.duplicate();
       try {
         for (let index = 1; index <= copy.numLayers; index++) {
           const layer = copy.layer(index);
+          const kind = layerKind(layer);
           const chosenLayer = chosenIndexes.has(index);
-          const hidden = mode === "only" ? !chosenLayer && !VIEW_LAYER_KINDS.includes(layerKind(layer)) : chosenLayer;
+          const unused = chosen.length > 0 && (mode === "only" ? !chosenLayer && !VIEW_LAYER_KINDS.includes(kind) : chosenLayer);
+          const otherCamera = camera !== null && kind === "camera" && index !== camera.index;
           layer.locked = false;
           layer.solo = false;
-          if (hidden) layer.enabled = false;
+          if (unused || otherCamera) layer.enabled = false;
+          else if (camera && index === camera.index) layer.enabled = true;
         }
         const image = await renderMediaFrame(copy, time, crop, optBool(input, "draft") ?? false);
         return imageOutcome(image.base64, {
           comp_id: comp.id,
           name: comp.name,
-          mode,
-          layers: chosen.map((layer) => ({ layer_id: layer.id, name: layer.name })),
+          ...(chosen.length > 0 ? { mode, layers: chosen.map((layer) => ({ layer_id: layer.id, name: layer.name })) } : {}),
+          ...(camera ? { camera: { layer_id: camera.id, name: camera.name } } : {}),
           time,
           crop,
           output_size: [image.width, image.height],

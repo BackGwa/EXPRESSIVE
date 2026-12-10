@@ -84,6 +84,8 @@ export const ja: Record<MessageKey, string> = {
   "tool.find_empty_areas": "{source} の空き領域を検索",
   "tool.analyze_song_structure": "{source} の曲構成を分析",
   "tool.get_layer_frame": "{comp} のレイヤーを分離して確認",
+  "tool.get_camera_view": "{comp} のカメラ視野を取得",
+  "tool.get_scene_map": "{comp} の3D配置図を確認",
   "tool.get_layer_bounds": "{target} の範囲を計測",
   "tool.corner_pin_from_points": "{target} のコーナーピンを計算",
   "tool.sample_property": "{property} をサンプリング",

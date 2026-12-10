@@ -84,6 +84,8 @@ export const ko: Record<MessageKey, string> = {
   "tool.find_empty_areas": "{source} 빈 영역 탐색",
   "tool.analyze_song_structure": "{source} 곡 구조 분석",
   "tool.get_layer_frame": "{comp} 레이어 분리 확인",
+  "tool.get_camera_view": "{comp} 카메라 시야 읽음",
+  "tool.get_scene_map": "{comp} 3D 배치도 확인",
   "tool.get_layer_bounds": "{target} 영역 측정",
   "tool.corner_pin_from_points": "{target} 코너 핀 계산",
   "tool.sample_property": "{property} 값 샘플링",

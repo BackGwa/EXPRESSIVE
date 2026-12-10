@@ -236,6 +236,7 @@ declare module "aftereffects" {
     adjustmentLayer: boolean;
     readonly selectedProperties: PropertyBase[];
     threeDLayer?: boolean;
+    lightType?: number;
     guideLayer?: boolean;
     motionBlur?: boolean;
     blendingMode?: number;
@@ -399,6 +400,7 @@ declare module "aftereffects" {
   export const TrackMatteType: Enum;
   export const LayerQuality: Enum;
   export const AutoOrientType: Enum;
+  export const LightType: Enum;
   export const ImportAsType: Enum;
   export const RQItemStatus: Enum;
   export const TimeDisplayType: Enum | undefined;

@@ -23,6 +23,7 @@ import { applyPreset, duplicateComp, editFootage, editParagraphs } from "./write
 import { getComp } from "./read/comp";
 import { getKeyframes } from "./read/keyframes";
 import { getLayerFrame, getMediaFrame, getMediaFrames, getMediaInfo } from "./read/media";
+import { getCameraView, getSceneMap } from "./read/scene";
 import { getProject } from "./read/project";
 import { getProperties } from "./read/properties";
 import { checkGlyphs, getRenderQueue, listEffects, listFonts } from "./read/catalog";
@@ -56,6 +57,8 @@ export const TOOLS: readonly ToolDefinition[] = [
   getMediaFrame,
   getMediaFrames,
   getLayerFrame,
+  getCameraView,
+  getSceneMap,
   sampleColors,
   findEmptyAreas,
   compareFrames,

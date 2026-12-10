@@ -1,5 +1,7 @@
-import type { CompItem, Layer } from "aftereffects";
+import type { CompItem, Layer, Property, PropertyGroup } from "aftereffects";
 import { ae, enumValue, layerKind } from "../../ae/host";
+import { transformProperty } from "../../ae/paths";
+import { focalLengthToZoom } from "../../ae/scene";
 import { round } from "../../ae/time";
 import description from "../../prompts/tools/edit_layers.md";
 import { runOperations, type Operation } from "../batch";
@@ -8,6 +10,7 @@ import { ToolError } from "../errors";
 import { bool, has, list, numbers, obj, oneOf, optBool, optNum, optStr, str, type Input } from "../input";
 import type { ToolDefinition } from "../types";
 
+const CAMERA_TYPES = ["one_node", "two_node"] as const;
 const LAYER_KINDS = ["solid", "adjustment", "text", "box_text", "shape", "null", "camera", "light", "item"] as const;
 
 type SwitchField = "threeDLayer" | "adjustmentLayer" | "guideLayer" | "shy" | "solo" | "enabled" | "motionBlur" | "collapseTransformation" | "timeRemapEnabled";
@@ -32,6 +35,24 @@ function describeLayer(layer: Layer): Input {
   return { layer_id: layer.id, name: layer.name, kind: layerKind(layer), index: layer.index };
 }
 
+function setLightType(layer: Layer, op: Input): void {
+  if (layerKind(layer) !== "light") throw new ToolError("not_a_light", `light_type only applies to lights; "${layer.name}" is a ${layerKind(layer)} layer.`);
+  layer.lightType = enumValue(ae.LightType, str(op, "light_type"), "light type");
+}
+
+function centerLight(light: Layer, center: number[]): void {
+  const position = transformProperty(light, "ADBE Position");
+  position.setValue([center[0]!, center[1]!, (position.value as number[])[2]!]);
+}
+
+function setCameraOptions(camera: Layer, comp: CompItem, center: number[], op: Input): void {
+  if (has(op, "camera_type") && oneOf(op, "camera_type", CAMERA_TYPES) === "one_node") camera.autoOrient = enumValue(ae.AutoOrientType, "NO_AUTO_ORIENT", "auto-orient type");
+  const zoom = (camera.property("ADBE Camera Options Group") as PropertyGroup).property("ADBE Camera Zoom") as Property;
+  const focalLength = optNum(op, "focal_length");
+  if (focalLength !== undefined) zoom.setValue(focalLengthToZoom(comp, focalLength));
+  transformProperty(camera, "ADBE Position").setValue([center[0]!, center[1]!, -(zoom.value as number)]);
+}
+
 const create: Operation = {
   check(op, scope) {
     scope.checkComp(op.comp_id, "comp_id");
@@ -43,6 +64,15 @@ const create: Operation = {
     optStr(op, "text");
     if (kind === "box_text") numbers(op, "size", 2);
     if (kind === "item") scope.checkItem(op.item_id, "item_id");
+    if (has(op, "light_type")) {
+      if (kind !== "light") throw new ToolError("invalid_input", `"light_type" only applies when kind is "light".`);
+      enumValue(ae.LightType, str(op, "light_type"), "light type");
+    }
+    if (has(op, "camera_type") || has(op, "focal_length")) {
+      if (kind !== "camera") throw new ToolError("invalid_input", `"camera_type" and "focal_length" only apply when kind is "camera".`);
+      if (has(op, "camera_type")) oneOf(op, "camera_type", CAMERA_TYPES);
+      if ((optNum(op, "focal_length") ?? 1) <= 0) throw new ToolError("invalid_input", `"focal_length" must be greater than 0.`);
+    }
     scope.declare(op, "layer");
   },
   run(op, scope) {
@@ -74,9 +104,12 @@ const create: Operation = {
         break;
       case "camera":
         layer = comp.layers.addCamera(name ?? "Camera", center);
+        setCameraOptions(layer, comp, center, op);
         break;
       case "light":
         layer = comp.layers.addLight(name ?? "Light", center);
+        centerLight(layer, center);
+        if (has(op, "light_type")) setLightType(layer, op);
         break;
       case "item":
         layer = comp.layers.add(scope.item(op.item_id, "item_id"));
@@ -139,6 +172,7 @@ function checkAttributes(op: Input): void {
   if (has(op, "blending_mode")) enumValue(ae.BlendingMode, str(op, "blending_mode"), "blending mode");
   if (has(op, "quality")) enumValue(ae.LayerQuality, str(op, "quality"), "layer quality");
   if (has(op, "auto_orient")) enumValue(ae.AutoOrientType, str(op, "auto_orient"), "auto-orient type");
+  if (has(op, "light_type")) enumValue(ae.LightType, str(op, "light_type"), "light type");
   if (has(op, "switches")) {
     const switches = obj(op, "switches");
     for (const key of Object.keys(switches)) {
@@ -179,6 +213,7 @@ const setAttributes: Operation = {
     if (has(op, "blending_mode")) layer.blendingMode = enumValue(ae.BlendingMode, str(op, "blending_mode"), "blending mode");
     if (has(op, "quality")) layer.quality = enumValue(ae.LayerQuality, str(op, "quality"), "layer quality");
     if (has(op, "auto_orient")) layer.autoOrient = enumValue(ae.AutoOrientType, str(op, "auto_orient"), "auto-orient type");
+    if (has(op, "light_type")) setLightType(layer, op);
     for (const [key, field] of Object.entries(SWITCHES)) {
       if (switches[key] === undefined) continue;
       if (!(field in layer)) throw new ToolError("switch_not_available", `The ${key} switch does not exist on ${layerKind(layer)} layers.`);
@@ -300,6 +335,9 @@ export const editLayers: ToolDefinition = {
             blending_mode: { type: "string" },
             quality: { type: "string" },
             auto_orient: { type: "string" },
+            light_type: { type: "string" },
+            camera_type: { type: "string", enum: [...CAMERA_TYPES] },
+            focal_length: { type: "number" },
             switches: {
               type: "object",
               properties: Object.fromEntries(["locked", ...Object.keys(SWITCHES)].map((key) => [key, { type: "boolean" }])),

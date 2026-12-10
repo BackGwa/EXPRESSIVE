@@ -38,6 +38,7 @@ function describeLayer(layer: Layer): Record<string, unknown> {
   if (layer.hasTrackMatte && layer.trackMatteLayer) {
     entry.track_matte = { layer_id: layer.trackMatteLayer.id, type: enumName(ae.TrackMatteType, layer.trackMatteType) };
   }
+  if (entry.kind === "light") entry.light_type = enumName(ae.LightType, layer.lightType);
   if (layer.label) entry.label = layer.label;
   if (layer.comment) entry.comment = layer.comment;
   return entry;
