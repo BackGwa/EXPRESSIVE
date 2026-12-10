@@ -1,4 +1,4 @@
-import type { CompItem, FolderItem, FootageItem, Item, Layer, Project } from "aftereffects";
+import type { CompItem, FolderItem, FootageItem, ImportOptions, Item, Layer, Project } from "aftereffects";
 import { ToolError } from "../tools/errors";
 
 export const ae = require("aftereffects");
@@ -115,4 +115,16 @@ export function enumValue(table: Record<string, number>, name: string, what: str
     throw new ToolError("invalid_enum", `"${name}" is not a valid ${what}.`, `Valid values are: ${Object.keys(table).join(", ")}.`);
   }
   return value;
+}
+
+export function importFile(options: ImportOptions): Item {
+  const current = project();
+  const known = new Set(Array.from({ length: current.numItems }, (_, index) => current.item(index + 1).id));
+  const imported = current.importFile(options) as Item | undefined;
+  if (imported) return imported;
+  for (let index = 1; index <= current.numItems; index++) {
+    const item = current.item(index);
+    if (!known.has(item.id) && isComp(item)) return item;
+  }
+  throw new ToolError("import_failed", "After Effects imported the file without adding an item to the project.");
 }

@@ -1,7 +1,8 @@
-import type { CompItem, Layer, PropertyBase } from "aftereffects";
+import type { CompItem, Layer, PropertyBase, PropertyGroup } from "aftereffects";
 import { isComp, itemKind, layerKind, project } from "./host";
-import { isProperty, owningLayer, pathOf, type PathSegment } from "./paths";
+import { isGroup, isProperty, owningLayer, pathOf, type PathSegment } from "./paths";
 import { compTime, round, type TimeInfo } from "./time";
+import { isUnappliedLayerStyle } from "./traverse";
 
 export interface SelectedLayer {
   layer_id: number;
@@ -68,11 +69,30 @@ export function captureContext(): ContextSnapshot {
     snapshot.current_time = compTime(active, active.time);
     snapshot.work_area = { start: round(active.workAreaStart), end: round(active.workAreaStart + active.workAreaDuration) };
     snapshot.selected_layers = active.selectedLayers.map(describeLayer);
-    snapshot.selected_properties = active.selectedProperties.map(describeSelectedProperty);
+    snapshot.selected_properties = selectedProperties(active).map(describeSelectedProperty);
   } else {
     snapshot.selected_items = current.selection.map((item) => ({ item_id: item.id, name: item.name, kind: itemKind(item) }));
   }
   return snapshot;
+}
+
+function selectedProperties(comp: CompItem): PropertyBase[] {
+  try {
+    return comp.selectedProperties;
+  } catch {
+    return comp.selectedLayers.flatMap(selectedBelow);
+  }
+}
+
+function selectedBelow(group: PropertyGroup): PropertyBase[] {
+  const found: PropertyBase[] = [];
+  for (let index = 1; index <= group.numProperties; index++) {
+    const child = group.property(index);
+    if (!child || isUnappliedLayerStyle(child, group)) continue;
+    if (child.selected) found.push(child);
+    if (isGroup(child)) found.push(...selectedBelow(child));
+  }
+  return found;
 }
 
 function describeComp(comp: CompItem): ActiveComp {

@@ -25,11 +25,11 @@ function rounded(values: Vector, digits = 2): Vector {
   return values.map((value) => round(value, digits));
 }
 
-function sceneAt(input: Input): { comp: CompItem; time: number; scene: Scene } {
+async function sceneAt(input: Input): Promise<{ comp: CompItem; time: number; scene: Scene }> {
   const comp = findComp(num(input, "comp_id"));
   const time = optNum(input, "time") ?? comp.time;
   checkTime(comp, time);
-  return { comp, time, scene: captureScene(comp, time) };
+  return { comp, time, scene: await captureScene(comp, time) };
 }
 
 function describeCamera(comp: CompItem, camera: SceneCamera): Record<string, unknown> {
@@ -94,8 +94,8 @@ export const getCameraView: ToolDefinition = {
     return t("tool.get_camera_view", { comp: itemLabel(input.comp_id) });
   },
   execute(input) {
-    return runWrite(UNDO_NAME, () => {
-      const { comp, time, scene } = sceneAt(input);
+    return runWrite(UNDO_NAME, async () => {
+      const { comp, time, scene } = await sceneAt(input);
       return {
         comp_id: comp.id,
         name: comp.name,
@@ -118,8 +118,8 @@ export const getSceneMap: ToolDefinition = {
     return t("tool.get_scene_map", { comp: itemLabel(input.comp_id) });
   },
   execute(input) {
-    return runWrite(UNDO_NAME, () => {
-      const { comp, time, scene } = sceneAt(input);
+    return runWrite(UNDO_NAME, async () => {
+      const { comp, time, scene } = await sceneAt(input);
       const { camera } = scene;
       return {
         comp_id: comp.id,

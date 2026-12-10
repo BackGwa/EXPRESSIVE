@@ -1,5 +1,5 @@
 import type { CompItem, Item } from "aftereffects";
-import { ae, enumValue, itemKind, project } from "../../ae/host";
+import { ae, enumValue, importFile as importItem, itemKind, project } from "../../ae/host";
 import { round } from "../../ae/time";
 import description from "../../prompts/tools/edit_items.md";
 import { runOperations, type Operation, type Scope } from "../batch";
@@ -171,7 +171,7 @@ const importFile: Operation = {
       if (!options.canImportAs(importAs)) throw new ToolError("cannot_import_as", `This file cannot be imported as ${String(op.import_as)}.`);
       options.importAs = importAs;
     }
-    const item = project().importFile(options);
+    const item = importItem(options);
     moveInto(item, op.folder_id, scope);
     scope.bindItem(op, item);
     return describeItem(item);

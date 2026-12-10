@@ -14,12 +14,12 @@ import { runRead } from "./run-read";
 
 const BOUNDS_SPACES = ["comp", "world"] as const;
 
-function worldCornersById(layers: Layer[], includeExtents: boolean): Map<number, Vector[]> {
+async function worldCornersById(layers: Layer[], includeExtents: boolean): Promise<Map<number, Vector[]>> {
   const corners = new Map<number, Vector[]>();
   const comps = new Map(layers.map((layer) => [layer.containingComp.id, layer.containingComp]));
   for (const comp of comps.values()) {
     const inComp = layers.filter((layer) => layer.containingComp.id === comp.id);
-    worldCorners(comp, inComp, includeExtents).forEach((points, index) => corners.set(inComp[index]!.id, points));
+    (await worldCorners(comp, inComp, includeExtents)).forEach((points, index) => corners.set(inComp[index]!.id, points));
   }
   return corners;
 }
@@ -47,7 +47,7 @@ export const getLayerBounds: ToolDefinition = {
     properties: {
       layer_ids: { type: "array", items: { type: "integer" }, minItems: 1 },
       include_extents: { type: "boolean", description: "Include stroke and shape extents. Default true." },
-      space: { type: "string", enum: [...BOUNDS_SPACES], description: "\"world\" also returns each layer's four corners in the composition's 3D space. Default \"comp\"." },
+      space: { type: "string", enum: [...BOUNDS_SPACES], description: "\"world\" also returns each layer's corners in the composition's 3D space. Default \"comp\"." },
     },
     required: ["layer_ids"],
   },
@@ -61,10 +61,10 @@ export const getLayerBounds: ToolDefinition = {
     if (!has(input, "space") || oneOf(input, "space", BOUNDS_SPACES) === "comp") {
       return runRead(() => ({ layers: layers().map((layer) => measure(layer, extents)) }));
     }
-    return runWrite("EXPRESSIVE: inspect scene", () => {
+    return runWrite("EXPRESSIVE: inspect scene", async () => {
       const measured = layers();
       const bounds = measured.map((layer) => measure(layer, extents));
-      const corners = worldCornersById(measured, extents);
+      const corners = await worldCornersById(measured, extents);
       return {
         layers: measured.map((layer, index) => ({
           ...bounds[index],

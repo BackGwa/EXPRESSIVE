@@ -1,6 +1,11 @@
-import type { CompItem, Layer, Property, PropertyGroup, TextDocument } from "aftereffects";
+import type { CompItem, FootageItem, Layer, Property, PropertyGroup, TextDocument } from "aftereffects";
+import type { storage } from "uxp";
+import { entryAt } from "../host/files";
 import { ToolError } from "../tools/errors";
+import { readModelInfo } from "../util/gltf";
 import { layerKind } from "./host";
+
+const uxp = require("uxp");
 
 export type Vector = number[];
 
@@ -41,13 +46,29 @@ export interface ScreenPoint {
   depth: number;
 }
 
+interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+interface Box {
+  rect: Rect;
+  depth: [number, number] | null;
+}
+
 const FILM_WIDTH = 36;
+const MODEL_FILE = /\.(glb|gltf)$/i;
+const MODEL_SIZE_TOLERANCE = 0.02;
 
 const PROBE_FUNCTIONS = [
   'function v(a){return a.join(",");}',
   "function place(l){return l.hasParent?l.parent.toWorld(l.position.value):l.position.value;}",
   'function node(i){var l=thisComp.layer(i);try{return v(place(l))+";"+v(l.toWorldVec([0,0,1]));}catch(e){return "";}}',
-  'function surface(i,x0,y0,x1,y1){var l=thisComp.layer(i);return [v(l.toWorld([x0,y0,0])),v(l.toWorld([x1,y0,0])),v(l.toWorld([x1,y1,0])),v(l.toWorld([x0,y1,0]))].join(";");}',
+  'function face(l,x0,y0,x1,y1,z){return [v(l.toWorld([x0,y0,z])),v(l.toWorld([x1,y0,z])),v(l.toWorld([x1,y1,z])),v(l.toWorld([x0,y1,z]))].join(";");}',
+  'function surface(i,x0,y0,x1,y1){return face(thisComp.layer(i),x0,y0,x1,y1,0);}',
+  'function box(i,x0,y0,x1,y1,z0,z1){var l=thisComp.layer(i);return face(l,x0,y0,x1,y1,z0)+";"+face(l,x0,y0,x1,y1,z1);}',
   "var c=thisComp.activeCamera;var ci=0;try{ci=c.index||0;}catch(e){}",
   'var cam=[ci,v(place(c)),v(c.toWorldVec([1,0,0])),v(c.toWorldVec([0,1,0])),v(c.toWorldVec([0,0,1])),c.zoom.value,c.depthOfField.value,c.focusDistance.value,c.aperture.value,c.blurLevel.value].join(";");',
 ].join("");
@@ -101,13 +122,30 @@ function evaluate(comp: CompItem, time: number, expression: string): string {
   }
 }
 
-function surfaceCall(layer: Layer, time: number, includeExtents: boolean): string {
-  const rect = layer.sourceRectAtTime!(time, includeExtents);
-  return `surface(${layer.index},${rect.left},${rect.top},${rect.left + rect.width},${rect.top + rect.height})`;
+async function modelDepth(layer: Layer, rect: Rect): Promise<[number, number] | null> {
+  const source = layer.source as FootageItem | null | undefined;
+  if (!source?.file || source.footageMissing || !MODEL_FILE.test(source.file)) return null;
+  const file = (await entryAt(source.file)) as storage.File;
+  const bounds = readModelInfo((await file.read({ format: uxp.storage.formats.binary })) as ArrayBuffer).bounds;
+  if (!bounds || !(bounds.size[0]! > 0)) return null;
+  const scale = rect.width / bounds.size[0]!;
+  if (Math.abs(bounds.size[1]! * scale - rect.height) > rect.height * MODEL_SIZE_TOLERANCE) return null;
+  return [-bounds.max[2]! * scale, -bounds.min[2]! * scale];
 }
 
-function readScene(comp: CompItem, time: number, surfaces: Layer[], nodes: Layer[], includeExtents: boolean) {
-  const expression = `${PROBE_FUNCTIONS}[cam,[${surfaces.map((layer) => surfaceCall(layer, time, includeExtents)).join(",")}].join("/"),[${nodes.map((layer) => `node(${layer.index})`).join(",")}].join("/")].join("|")`;
+async function measure(layer: Layer, time: number, includeExtents: boolean): Promise<Box> {
+  const rect = layer.sourceRectAtTime!(time, includeExtents);
+  return { rect, depth: layerKind(layer) === "model" ? await modelDepth(layer, rect) : null };
+}
+
+function surfaceCall(layer: Layer, { rect, depth }: Box): string {
+  const edges = `${layer.index},${rect.left},${rect.top},${rect.left + rect.width},${rect.top + rect.height}`;
+  return depth ? `box(${edges},${depth[0]},${depth[1]})` : `surface(${edges})`;
+}
+
+async function readScene(comp: CompItem, time: number, surfaces: Layer[], nodes: Layer[], includeExtents: boolean) {
+  const boxes = await Promise.all(surfaces.map((layer) => measure(layer, time, includeExtents)));
+  const expression = `${PROBE_FUNCTIONS}[cam,[${surfaces.map((layer, index) => surfaceCall(layer, boxes[index]!)).join(",")}].join("/"),[${nodes.map((layer) => `node(${layer.index})`).join(",")}].join("/")].join("|")`;
   const [cameraText, surfaceText, nodeText] = evaluate(comp, time, expression).split("|") as [string, string, string];
   const cameraFields = cameraText.split(";");
   const cameraIndex = Number(cameraFields[0]);
@@ -135,11 +173,11 @@ function readScene(comp: CompItem, time: number, surfaces: Layer[], nodes: Layer
   };
 }
 
-export function worldCorners(comp: CompItem, layers: Layer[], includeExtents: boolean): Vector[][] {
-  return readScene(comp, comp.time, layers, [], includeExtents).surfaces.map((surface) => surface.corners);
+export async function worldCorners(comp: CompItem, layers: Layer[], includeExtents: boolean): Promise<Vector[][]> {
+  return (await readScene(comp, comp.time, layers, [], includeExtents)).surfaces.map((surface) => surface.corners);
 }
 
-export function captureScene(comp: CompItem, time: number): Scene {
+export async function captureScene(comp: CompItem, time: number): Promise<Scene> {
   const surfaces: Layer[] = [];
   const nodes: Layer[] = [];
   for (let index = 1; index <= comp.numLayers; index++) {
@@ -149,7 +187,7 @@ export function captureScene(comp: CompItem, time: number): Scene {
     if (kind === "camera" || kind === "light") nodes.push(layer);
     else if (layer.threeDLayer && kind !== "null" && layer.sourceRectAtTime) surfaces.push(layer);
   }
-  const scene = readScene(comp, time, surfaces, nodes, true);
+  const scene = await readScene(comp, time, surfaces, nodes, true);
   return {
     camera: scene.camera,
     surfaces: scene.surfaces,

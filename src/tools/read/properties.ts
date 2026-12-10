@@ -1,6 +1,7 @@
 import type { Property, PropertyBase, PropertyGroup } from "aftereffects";
 import { ae } from "../../ae/host";
 import { isGroup, pathOf, resolvePath, type PropertyTarget } from "../../ae/paths";
+import { isUnappliedLayerStyle } from "../../ae/traverse";
 import { toJson, valueType } from "../../ae/values";
 import { round } from "../../ae/time";
 import description from "../../prompts/tools/get_properties.md";
@@ -52,6 +53,7 @@ const ANIMATOR_GROUPS = ["ADBE Text Animators", "ADBE Text Selectors", ANIMATOR_
 function isHidden(node: PropertyBase, parent: PropertyGroup): boolean {
   if (parent.matchName === ANIMATOR_PROPERTIES) return !isChanged(node);
   if (ANIMATOR_GROUPS.includes(node.matchName)) return (node as PropertyGroup).numProperties === 0;
+  if (isUnappliedLayerStyle(node, parent)) return true;
   return node.elided;
 }
 
@@ -85,7 +87,7 @@ export const getProperties: ToolDefinition = {
       },
       path: { type: "array", items: { type: ["string", "integer"] }, description: "Start below this path instead of at the layer. Omit for the whole layer." },
       depth: { type: "integer", minimum: 0, maximum: 12, description: "Levels to expand below the start. Default 2." },
-      include_hidden: { type: "boolean", description: "Also list what is left out by default: groups After Effects marks as hidden, empty text animator groups, and the animator properties that still have their default value. Default false." },
+      include_hidden: { type: "boolean", description: "Also list what is left out by default: groups After Effects marks as hidden, layer styles that are not applied, empty text animator groups, and the animator properties that still have their default value. Default false." },
     },
     required: ["target"],
   },

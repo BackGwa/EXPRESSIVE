@@ -10,9 +10,7 @@ import { openInViewer } from "./read/viewer";
 import { alignLayers } from "./write/align";
 import { downloadFile } from "./write/download";
 import { setEaseCurve } from "./write/ease-curve";
-import { setGradient } from "./write/gradient";
 import { drawShape } from "./write/draw-shape";
-import { traceImage } from "./write/trace";
 import { splitText, textToShapes } from "./write/decompose";
 import { splitShapes } from "./write/split-shapes";
 import { getCompHierarchy } from "./read/hierarchy";
@@ -93,8 +91,6 @@ export const TOOLS: readonly ToolDefinition[] = [
   retimeKeyframes,
   setEaseCurve,
   drawShape,
-  traceImage,
-  setGradient,
   splitText,
   textToShapes,
   splitShapes,

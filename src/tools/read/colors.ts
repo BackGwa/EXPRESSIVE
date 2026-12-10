@@ -7,14 +7,14 @@ import { has, num, obj, optNum, str, type Input } from "../input";
 import type { JsonSchema, ToolDefinition } from "../types";
 import { runWrite } from "../write/run-write";
 
-export const sourceSchema: JsonSchema = { type: "object", properties: { path: { type: "string" }, item_id: { type: "integer" } } };
+const sourceSchema: JsonSchema = { type: "object", properties: { path: { type: "string" }, item_id: { type: "integer" } } };
 
-export function sourceLabel(input: Input): string {
+function sourceLabel(input: Input): string {
   const source = (input.source ?? {}) as Input;
   return typeof source.path === "string" ? (source.path.split(/[\\/]/).pop() ?? "") : itemLabel(source.item_id);
 }
 
-export async function frameForAnalysis(input: Input): Promise<Input> {
+async function frameForAnalysis(input: Input): Promise<Input> {
   const source = obj(input, "source");
   const media: MediaSource = has(source, "item_id") ? { item_id: num(source, "item_id") } : { path: str(source, "path") };
   const { item } = resolveMedia(media);

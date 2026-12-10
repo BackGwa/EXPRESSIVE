@@ -41,6 +41,7 @@ interface Frame {
 }
 
 const PANEL = 720;
+const FACE = 4;
 const PADDING = 64;
 const BACKGROUND = "#15171c";
 const GRID = "#2a2e37";
@@ -189,12 +190,18 @@ function drawView(context: CanvasRenderingContext2D, frame: Frame, scene: Prepar
   outline(context, frame, frustumCorners(camera, scene.comp_size, camera.zoom), true);
   context.stroke();
   scene.layers.forEach((layer, index) => {
-    outline(context, frame, layer.corners, true);
     context.fillStyle = "rgba(111, 177, 255, 0.18)";
-    context.fill();
     context.strokeStyle = LAYER;
     context.lineWidth = 2;
-    context.stroke();
+    for (let start = 0; start < layer.corners.length; start += FACE) {
+      outline(context, frame, layer.corners.slice(start, start + FACE), true);
+      context.fill();
+      context.stroke();
+    }
+    for (let corner = FACE; corner < layer.corners.length; corner++) {
+      outline(context, frame, [layer.corners[corner - FACE]!, layer.corners[corner]!], false);
+      context.stroke();
+    }
     const middle = layer.corners[0]!.map((_, axis) => layer.corners.reduce((sum, corner) => sum + corner[axis]!, 0) / layer.corners.length);
     const [x, y] = place(frame, middle);
     label(context, String(index + 1), x + 6, y - 6, TEXT);

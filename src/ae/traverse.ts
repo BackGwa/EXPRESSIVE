@@ -1,4 +1,4 @@
-import type { CompItem, FolderItem, Item, Layer, Property, PropertyBase } from "aftereffects";
+import type { CompItem, FolderItem, Item, Layer, Property, PropertyBase, PropertyGroup } from "aftereffects";
 import { findComp, findLayer, isComp, isFolder, project } from "./host";
 import { isGroup, isProperty } from "./paths";
 
@@ -17,6 +17,14 @@ export function layersInScope(compId: number | undefined, layerIds: number[] | u
   return comps.flatMap((comp) => Array.from({ length: comp.numLayers }, (_, index) => comp.layer(index + 1)));
 }
 
+const LAYER_STYLES = "ADBE Layer Styles";
+const BLEND_OPTIONS = "ADBE Blend Options Group";
+
+export function isUnappliedLayerStyle(node: PropertyBase, parent: PropertyGroup): boolean {
+  if (node.matchName === LAYER_STYLES) return !node.canSetEnabled;
+  return parent.matchName === LAYER_STYLES && node.matchName !== BLEND_OPTIONS && !node.canSetEnabled;
+}
+
 export function forEachProperty(node: PropertyBase, visit: (prop: Property) => void): void {
   if (isProperty(node)) {
     visit(node);
@@ -25,6 +33,6 @@ export function forEachProperty(node: PropertyBase, visit: (prop: Property) => v
   if (!isGroup(node)) return;
   for (let i = 1; i <= node.numProperties; i++) {
     const child = node.property(i);
-    if (child) forEachProperty(child, visit);
+    if (child && !isUnappliedLayerStyle(child, node)) forEachProperty(child, visit);
   }
 }
