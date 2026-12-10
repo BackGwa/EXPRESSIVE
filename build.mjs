@@ -14,6 +14,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
 await cp("static", outdir, { recursive: true });
+await writeManifest();
 
 const shared = {
   bundle: true,
@@ -86,4 +87,10 @@ async function writeNotices(inputs) {
   ];
   const separator = `\n\n${"=".repeat(72)}\n\n`;
   await writeFile(`${outdir}/THIRD_PARTY_NOTICES.txt`, `EXPRESSIVE includes the following third-party software.${separator}${sections.join(separator)}\n`);
+}
+
+async function writeManifest() {
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
+  const { manifestVersion, id, name, ...rest } = JSON.parse(await readFile("static/manifest.json", "utf8"));
+  await writeFile(`${outdir}/manifest.json`, `${JSON.stringify({ manifestVersion, id, name, version, ...rest }, null, 2)}\n`);
 }
