@@ -45,6 +45,21 @@ function detect(value: string, caret: number): Suggestion | null {
   return mention ? { kind: "mention", start: caret - mention[1]!.length - 1, query: mention[1]! } : null;
 }
 
+const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/;
+
+function insertedText(before: string, after: string): string {
+  let start = 0;
+  while (start < before.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < before.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return after.slice(start, after.length - end);
+}
+
+function droppedPaths(before: string, after: string): string[] {
+  const lines = insertedText(before, after).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((line) => ABSOLUTE_PATH.test(line)) ? lines : [];
+}
+
 export function Composer() {
   const t = useT();
   const controller = useController();
@@ -60,6 +75,7 @@ export function Composer() {
   const area = useRef<HTMLTextAreaElement | null>(null);
   const mentionRequest = useRef(0);
   const restored = useRef<string | null>(null);
+  const dropBase = useRef<string | null>(null);
   const context: CommandContext = { controller, t, language: app.language };
   const mentionQuery = suggestion?.kind === "mention" ? suggestion.query : null;
 
@@ -132,6 +148,14 @@ export function Composer() {
   };
 
   const change = (value: string) => {
+    const base = dropBase.current;
+    dropBase.current = null;
+    const paths = base === null ? [] : droppedPaths(base, value);
+    if (base !== null && paths.length > 0) {
+      setText(base);
+      void controller.attachPaths(paths).then(addAttachments, () => setText(value));
+      return;
+    }
     setText(value);
     const next = detect(value, area.current?.selectionStart ?? value.length);
     if (next?.kind === "argument" && suggestion?.kind !== "argument") void next.command.prepare?.(context);
@@ -212,10 +236,23 @@ export function Composer() {
     submit(agent.running && sendNow);
   };
 
-  const attach = async () => {
-    const added = await controller.pickFiles();
+  const addAttachments = (added: Attachment[]) => {
     setAttachments((current) => [...current, ...added.filter((file) => !current.some((existing) => existing.path === file.path))]);
   };
+
+  const attach = async () => {
+    addAttachments(await controller.pickFiles());
+  };
+
+  useEffect(() => {
+    const node = area.current;
+    if (!node) return;
+    const onBeforeInput = (event: InputEvent) => {
+      if (event.inputType === "insertFromDrop") dropBase.current = node.value;
+    };
+    node.addEventListener("beforeinput", onBeforeInput);
+    return () => node.removeEventListener("beforeinput", onBeforeInput);
+  }, []);
 
   const pending = [...agent.pendingNow, ...agent.queue];
   const toolWith = (status: ToolStatus) => agent.session?.transcript.find((entry): entry is ToolItem => entry.kind === "tool" && entry.status === status);

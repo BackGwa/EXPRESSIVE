@@ -138,6 +138,7 @@ export interface HostApi {
   deleteProjectSessions(projectId: string): void;
   searchSessions(query: string): SessionSearchResult[];
   pickFiles(): Attachment[];
+  attachPaths(paths: string[]): Attachment[];
   listMemory(): MemoryFile[];
   readMemory(path: string): string;
   saveMemory(params: { path: string; text: string }): void;

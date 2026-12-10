@@ -20,7 +20,7 @@ import { jsonError } from "../tools/types";
 import { writePathOperation } from "../tools/write/path-operations";
 import { callConnectorTool, connectorToolOf, syncConnectors } from "./connectors";
 import { errorMessage } from "../util/error";
-import { copyIntoData, outputFolder, outputFolderPath } from "./files";
+import { copyIntoData, entryAt, outputFolder, outputFolderPath } from "./files";
 import { hostPlatform, readHostTheme, themeFor } from "./theme";
 
 const uxp = require("uxp");
@@ -44,6 +44,11 @@ async function writable(folder: () => Promise<storage.Folder>): Promise<string |
   } catch (error) {
     return errorMessage(error);
   }
+}
+
+async function attachmentOf(file: storage.File): Promise<Attachment> {
+  const kind = kindOf(file.name);
+  return { name: file.name, path: file.nativePath, kind, preview: kind === "file" ? null : await copyIntoData(file, "attachments") };
 }
 
 function readProject(): ProjectInfo {
@@ -102,9 +107,14 @@ export const handlers: Handlers = {
     if (!picked) return [];
     const files = Array.isArray(picked) ? picked : [picked];
     const attachments: Attachment[] = [];
-    for (const file of files) {
-      const kind = kindOf(file.name);
-      attachments.push({ name: file.name, path: file.nativePath, kind, preview: kind === "file" ? null : await copyIntoData(file, "attachments") });
+    for (const file of files) attachments.push(await attachmentOf(file));
+    return attachments;
+  },
+  attachPaths: async (paths) => {
+    const attachments: Attachment[] = [];
+    for (const path of paths) {
+      const entry = await entryAt(path);
+      if (entry.isFile) attachments.push(await attachmentOf(entry as storage.File));
     }
     return attachments;
   },

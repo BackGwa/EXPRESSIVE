@@ -283,6 +283,10 @@ export class Controller {
     return callHost("pickFiles");
   }
 
+  attachPaths(paths: string[]): Promise<Attachment[]> {
+    return callHost("attachPaths", paths);
+  }
+
   newChat(): void {
     this.agent.openSession(null);
     this.update({ drawerOpen: false, view: "chat" });
