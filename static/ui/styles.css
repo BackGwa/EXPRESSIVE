@@ -173,6 +173,18 @@ textarea {
   overflow-y: auto;
 }
 
+.greeting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 24px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 500;
+  text-align: center;
+}
+
 .icon-button {
   display: flex;
   flex-shrink: 0;
@@ -1221,6 +1233,137 @@ textarea {
 .welcome-back:hover {
   background-color: var(--hover);
   color: var(--text);
+}
+
+.onboarding {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0;
+}
+
+.onboarding-top {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  min-height: 40px;
+  padding: 8px 10px 0;
+}
+
+.onboarding-skip {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: var(--font-ui);
+  cursor: pointer;
+  transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease);
+}
+
+.onboarding-skip:hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.onboarding-page {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  justify-content: center;
+  width: 100%;
+  max-width: 360px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0 20px;
+  overflow-y: auto;
+}
+
+.onboarding-art {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 28px;
+  pointer-events: none;
+}
+
+.onboarding-title {
+  margin-bottom: 8px;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.onboarding-body {
+  color: var(--text-secondary);
+  font-size: var(--font-body);
+  line-height: 1.6;
+}
+
+.onboarding-foot {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 16px;
+}
+
+.onboarding-foot-start {
+  justify-self: start;
+}
+
+.onboarding-foot-end {
+  justify-self: end;
+}
+
+.onboarding-dots {
+  display: flex;
+  gap: 5px;
+}
+
+.onboarding-dots > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: var(--border-strong);
+  transition: width var(--motion) var(--ease), background-color var(--motion) var(--ease);
+}
+
+.onboarding-dots > i.is-current {
+  width: 16px;
+  background-color: var(--text);
+}
+
+.onboarding-back,
+.onboarding-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border-radius: 999px;
+  font-size: var(--font-ui);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease);
+}
+
+.onboarding-back {
+  width: 32px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.onboarding-back:hover {
+  background-color: var(--hover);
+}
+
+.onboarding-next {
+  padding: 0 16px;
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.onboarding-next:hover {
+  background-color: var(--accent-hover);
 }
 
 .about-logo-link {

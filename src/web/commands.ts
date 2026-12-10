@@ -90,7 +90,7 @@ const permissionCommand: Command = {
   },
   run: ({ controller }, value) => {
     const mode = value ? PERMISSION_ARGUMENTS[value] : undefined;
-    if (mode) void controller.updateSettings({ permissionMode: mode });
+    if (mode) controller.setPermissionMode(mode);
   },
 };
 
@@ -121,7 +121,7 @@ const settingsCommand: Command = {
   run: ({ controller }) => controller.setView("settings"),
 };
 
-const dialogCommand = (name: PanelDialog): Command => ({
+const dialogCommand = (name: Exclude<PanelDialog, "bypass">): Command => ({
   name,
   description: `command.${name}`,
   run: ({ controller }) => controller.setDialog(name),

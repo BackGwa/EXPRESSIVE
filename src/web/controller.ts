@@ -4,7 +4,7 @@ import { resolveLanguage, translator, type Language } from "../i18n";
 import { provider } from "../providers";
 import { ProviderError, type ContextBreakdown, type ModelOption } from "../providers/provider";
 import type { ConnectorStatus, ConnectorSync, HostTheme, HostTool, SessionSearchResult, SkillInfo, SkillPreview, MemoryFile, MentionItem, ProjectInfo, SessionSummary, StorageCheck } from "../shared/protocol";
-import { DEFAULT_SETTINGS, selectedModel, type ConnectorConfig, type Settings } from "../shared/settings";
+import { DEFAULT_SETTINGS, selectedModel, type ConnectorConfig, type PermissionMode, type Settings } from "../shared/settings";
 import { randomId } from "../util/id";
 import { callHost, onHostEvent } from "./host";
 import type { Platform } from "./shortcuts";
@@ -13,7 +13,7 @@ import { errorMessage } from "../util/error";
 
 export type View = "chat" | "settings";
 
-export type PanelDialog = "key" | "context" | "doctor";
+export type PanelDialog = "key" | "context" | "doctor" | "bypass";
 
 export interface Diagnosis {
   keyTail: string | null;
@@ -30,6 +30,7 @@ export interface AppState {
   models: ModelOption[];
   settings: Settings;
   apiKeyTail: string | null;
+  onboarding: boolean;
   language: Language;
   project: ProjectInfo;
   sessions: SessionSummary[];
@@ -88,6 +89,7 @@ export class Controller {
     models: [],
     settings: DEFAULT_SETTINGS,
     apiKeyTail: null,
+    onboarding: false,
     language: "en",
     project: { id: null, name: "", saved: false },
     sessions: [],
@@ -299,8 +301,17 @@ export class Controller {
     if (open) await this.refreshProject();
   }
 
+  finishOnboarding(): void {
+    this.update({ onboarding: false });
+  }
+
   setDialog(dialog: PanelDialog | null): void {
     this.update({ dialog, drawerOpen: false });
+  }
+
+  setPermissionMode(mode: PermissionMode): void {
+    if (mode === "bypass" && this.state.settings.permissionMode !== "bypass") this.setDialog("bypass");
+    else void this.updateSettings({ permissionMode: mode });
   }
 
   setView(view: View): void {
@@ -396,7 +407,7 @@ export class Controller {
     if (key) await callHost("saveApiKey", key);
     else await callHost("removeApiKey");
     this.apiKey = key;
-    this.update({ apiKeyTail: keyTail(key) });
+    this.update({ apiKeyTail: keyTail(key), onboarding: key !== null && this.state.apiKeyTail === null });
     await this.loadModels();
   }
 

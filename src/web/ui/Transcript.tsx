@@ -137,7 +137,7 @@ function ResponseActions({ texts, canRegenerate }: { texts: string[]; canRegener
   );
 }
 
-function Thinking({ item }: { item: ThinkingItem }) {
+export function Thinking({ item }: { item: ThinkingItem }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const seconds = item.endedAt === null ? null : Math.max(1, Math.round((item.endedAt - item.startedAt) / 1000));
@@ -171,7 +171,7 @@ function StatusIcon({ item }: { item: ToolItem }) {
   }
 }
 
-function ToolRow({ item }: { item: ToolItem }) {
+export function ToolRow({ item }: { item: ToolItem }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [zoomed, setZoomed] = useState(false);

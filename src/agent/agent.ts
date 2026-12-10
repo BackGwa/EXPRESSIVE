@@ -94,6 +94,8 @@ const FAILURE_NOTICES: Partial<Record<ProviderErrorKind, MessageKey>> = {
   network: "notice.network",
 };
 
+const UNREADABLE_CONTEXT = "<ae_context>\nunreadable\n</ae_context>";
+
 export class Agent {
   private state: AgentState = { session: null, running: false, queue: [], pendingNow: [], restoredDraft: null };
   private readonly listeners = new Set<() => void>();
@@ -216,7 +218,7 @@ export class Agent {
   }
 
   private async outgoing(text: string, attachments: Attachment[], mentions: Mention[]): Promise<OutgoingMessage> {
-    const [context, environment] = await Promise.all([this.env.captureContext().catch(() => null), this.env.captureEnvironment().catch(() => null)]);
+    const [context, environment] = await Promise.all([this.env.captureContext().catch(() => UNREADABLE_CONTEXT), this.env.captureEnvironment().catch(() => null)]);
     return { id: randomId(), text, attachments, mentions: presentMentions(text, mentions), context, environment };
   }
 
