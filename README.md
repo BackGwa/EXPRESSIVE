@@ -18,6 +18,9 @@ It understands your project and what you mean, and intelligently turns your inte
 <br>
 </div>
 
+## Features
+![Editing agent, Automatic context, Customization](.github/assets/features.png)
+
 ## Getting Started
 EXPRESSIVE requires After Effects 27.1 or later.
 
