@@ -91,6 +91,10 @@ async function skillFile(name: string, path: string): Promise<storage.File> {
   return current as storage.File;
 }
 
+export async function skillFolderPath(name: string): Promise<string> {
+  return (await skillFolder(name)).nativePath.replace(/[\\/]$/, "");
+}
+
 export async function readSkillFile(name: string, path: string): Promise<string> {
   return readText(await skillFile(name, path));
 }

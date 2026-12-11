@@ -1,6 +1,6 @@
 import description from "../../prompts/tools/run_skill_script.md";
 import { loadSettings } from "../../storage/settings";
-import { readSkillFile } from "../../storage/skills";
+import { readSkillFile, skillFolderPath } from "../../storage/skills";
 import { toErrorPayload, ToolError } from "../errors";
 import { str } from "../input";
 import { requireEnabledSkill } from "../read/skills";
@@ -41,7 +41,7 @@ export const runSkillScript: ToolDefinition = {
       if (!(await loadSettings()).scriptExecution) throw new ToolError("scripts_disabled", "Script execution is turned off in the settings.");
       await requireEnabledSkill(skill);
       const code = await readSkillFile(skill, `scripts/${script}`);
-      return runAeScript(code, `EXPRESSIVE: ${skill}`, { args: argsOf(input) });
+      return runAeScript(code, `EXPRESSIVE: ${skill}`, { args: argsOf(input), skillPath: await skillFolderPath(skill) });
     } catch (error) {
       return jsonError(toErrorPayload(error));
     }
