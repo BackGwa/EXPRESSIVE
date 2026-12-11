@@ -8,6 +8,7 @@ const uxp = require("uxp");
 const SKILL_FILE = "SKILL.md";
 const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const IGNORED = /(^|\/)(__MACOSX|\.DS_Store)(\/|$)/;
+const TEXT_FILE = /\.(md|markdown|txt|json|csv|tsv|ya?ml|xml|html?|css|jsx?|tsx?|py|sh)$/i;
 
 interface PendingSkill {
   name: string;
@@ -26,8 +27,9 @@ function frontmatter(text: string): { name: string | null; description: string |
   return { name: values.name || null, description: values.description || null };
 }
 
-function kindOf(path: string): SkillFile["kind"] {
-  return path.startsWith("scripts/") && path.endsWith(".js") ? "script" : "doc";
+export function kindOf(path: string): SkillFile["kind"] {
+  if (path.startsWith("scripts/") && path.endsWith(".js")) return "script";
+  return TEXT_FILE.test(path) ? "doc" : "resource";
 }
 
 function safeSegments(path: string): string[] {
@@ -78,7 +80,7 @@ export async function listSkills(): Promise<SkillInfo[]> {
   return skills.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function readSkillFile(name: string, path: string): Promise<string> {
+async function skillFile(name: string, path: string): Promise<storage.File> {
   let current: storage.Entry = await skillFolder(name);
   for (const segment of safeSegments(path)) {
     const next = current.isFolder ? await childEntry(current as storage.Folder, segment) : null;
@@ -86,7 +88,15 @@ export async function readSkillFile(name: string, path: string): Promise<string>
     current = next;
   }
   if (!current.isFile) throw new Error(`${path} in the skill ${name} is a folder.`);
-  return readText(current as storage.File);
+  return current as storage.File;
+}
+
+export async function readSkillFile(name: string, path: string): Promise<string> {
+  return readText(await skillFile(name, path));
+}
+
+export async function skillFilePath(name: string, path: string): Promise<string> {
+  return (await skillFile(name, path)).nativePath;
 }
 
 function archiveFiles(bytes: Uint8Array): Map<string, Uint8Array> {

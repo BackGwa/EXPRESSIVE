@@ -427,6 +427,8 @@ function ConnectorsTab() {
   );
 }
 
+const FILE_KIND_LABEL = { doc: "ui.skills.doc", script: "ui.skills.script", resource: "ui.skills.resource" } as const;
+
 function scriptCount(skill: SkillInfo): number {
   return skill.files.filter((file) => file.kind === "script").length;
 }
@@ -460,7 +462,7 @@ function SkillRow({ skill, onRemove }: { skill: SkillInfo; onRemove: () => void 
           {skill.files.map((file) => (
             <div key={file.path} className="connector-tool">
               <span className="ellipsis">{file.path}</span>
-              <span className={file.kind === "script" ? "warm" : "muted"}>{t(file.kind === "script" ? "ui.skills.script" : "ui.skills.doc")}</span>
+              <span className={file.kind === "script" ? "warm" : "muted"}>{t(FILE_KIND_LABEL[file.kind])}</span>
             </div>
           ))}
         </div>

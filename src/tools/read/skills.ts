@@ -1,6 +1,6 @@
 import description from "../../prompts/tools/read_skill.md";
 import { loadSettings } from "../../storage/settings";
-import { readSkillFile } from "../../storage/skills";
+import { kindOf, readSkillFile, skillFilePath } from "../../storage/skills";
 import { ToolError } from "../errors";
 import { optStr, str } from "../input";
 import type { ToolDefinition } from "../types";
@@ -31,6 +31,7 @@ export const readSkill: ToolDefinition = {
       const skill = str(input, "skill");
       const path = optStr(input, "path") ?? "SKILL.md";
       await requireEnabledSkill(skill);
+      if (kindOf(path) === "resource") return { skill, path, file: await skillFilePath(skill, path) };
       return { skill, path, text: await readSkillFile(skill, path) };
     });
   },

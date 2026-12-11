@@ -279,6 +279,7 @@ export const en = {
   "ui.skills.scripts": "{count} scripts",
   "ui.skills.doc": "Skill document",
   "ui.skills.script": "Script",
+  "ui.skills.resource": "Resource",
   "ui.skills.warning": "A skill's scripts are code written outside EXPRESSIVE's control, and their behavior can't be verified or guaranteed.",
   "ui.skills.remove": "Remove skill",
   "ui.deleteSessionConfirm": "Delete the {name} session?",

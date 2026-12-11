@@ -23,12 +23,18 @@ function scriptNames(skill: SkillInfo): string[] {
   return skill.files.filter((file) => file.kind === "script").map((file) => file.path.slice("scripts/".length));
 }
 
+function resourcePaths(skill: SkillInfo): string[] {
+  return skill.files.filter((file) => file.kind === "resource").map((file) => file.path);
+}
+
 function skillsPrompt(skills: SkillInfo[], scriptExecution: boolean): string | null {
   if (skills.length === 0) return null;
   const list = skills.map((skill) => {
     const names = scriptNames(skill);
     const scripts = names.length > 0 ? ` scripts="${names.join(", ")}"` : "";
-    return `<skill name="${skill.name}"${scripts}>${skill.description}</skill>`;
+    const paths = resourcePaths(skill);
+    const resources = paths.length > 0 ? ` resources="${paths.join(", ")}"` : "";
+    return `<skill name="${skill.name}"${scripts}${resources}>${skill.description}</skill>`;
   });
   return SKILLS_PROMPT.replace("{scripts}", scriptExecution ? SCRIPTS_RUNNABLE : SCRIPTS_DISABLED).replace("{list}", list.join("\n"));
 }

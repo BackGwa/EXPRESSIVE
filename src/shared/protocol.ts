@@ -31,7 +31,7 @@ export interface SessionSearchResult {
 
 export interface SkillFile {
   path: string;
-  kind: "doc" | "script";
+  kind: "doc" | "script" | "resource";
 }
 
 export interface SkillInfo {

@@ -281,6 +281,7 @@ export const ko: Record<MessageKey, string> = {
   "ui.skills.scripts": "스크립트 {count}개",
   "ui.skills.doc": "스킬 문서",
   "ui.skills.script": "스크립트",
+  "ui.skills.resource": "리소스",
   "ui.skills.warning": "스킬의 스크립트는 EXPRESSIVE의 관리 범위 밖에서 작성된 코드로, 그 동작을 확인하거나 보증할 수 없습니다.",
   "ui.skills.remove": "스킬 제거",
   "ui.deleteSessionConfirm": "{name} 세션을 삭제하시겠습니까?",

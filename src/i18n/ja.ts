@@ -281,6 +281,7 @@ export const ja: Record<MessageKey, string> = {
   "ui.skills.scripts": "スクリプト {count} 件",
   "ui.skills.doc": "スキル文書",
   "ui.skills.script": "スクリプト",
+  "ui.skills.resource": "リソース",
   "ui.skills.warning": "スキルのスクリプトは EXPRESSIVE の管理範囲外で作成されたコードであり、その動作を確認または保証することはできません。",
   "ui.skills.remove": "スキルを削除",
   "ui.deleteSessionConfirm": "{name} セッションを削除しますか？",
