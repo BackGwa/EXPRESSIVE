@@ -156,10 +156,14 @@ export class Agent {
   async promptParts(): Promise<{ system: string; environment: string | null; instructions: string | null; tools: ToolSpec[] }> {
     const session = this.state.session;
     if (session) {
-      return { system: session.systemPrompt, environment: session.baseEnvironment ? renderEnvironment(session.baseEnvironment) : null, instructions: session.baseInstructions, tools: session.tools };
+      return { system: session.systemPrompt, environment: this.requestEnvironment(session.baseEnvironment), instructions: session.baseInstructions, tools: session.tools };
     }
     const environment = await this.env.captureEnvironment().catch(() => null);
-    return { system: this.systemPrompt(), environment: environment ? renderEnvironment(environment) : null, instructions: this.env.instructions(), tools: this.toolSpecs() };
+    return { system: this.systemPrompt(), environment: this.requestEnvironment(environment), instructions: this.env.instructions(), tools: this.toolSpecs() };
+  }
+
+  private requestEnvironment(environment: EnvironmentValues | null): string {
+    return renderEnvironment({ ...environment, permission_mode: this.env.preferences().permissionMode });
   }
 
   private systemPrompt(): string {
@@ -332,7 +336,7 @@ export class Agent {
             effort: effectiveEffort(model, preferences.effort),
             compactionTrigger: compactionTrigger(model, preferences.compactionRatio),
             system: session.systemPrompt,
-            environment: session.baseEnvironment ? renderEnvironment(session.baseEnvironment) : null,
+            environment: this.requestEnvironment(session.baseEnvironment),
             instructions: session.baseInstructions,
             history: session.history,
             tools: session.tools,
@@ -402,8 +406,15 @@ export class Agent {
       this.patchTool(itemId, { status: "failed", summary: call.name });
       return jsonError({ code: "unknown_tool", message: `There is no tool named ${call.name}.` });
     }
+    let { input } = call;
+    let approvalSummary: string | undefined;
+    if (tool.access === "write" && tool.connector === undefined) {
+      const { summary, ...args } = input;
+      approvalSummary = typeof summary === "string" ? summary.trim() || undefined : undefined;
+      input = args;
+    }
     const described = await this.env.describeTool(call.name, call.input).catch(() => ({ summary: call.name, changes: [] as string[] }));
-    this.patchTool(itemId, { access: tool.access, connector: tool.connector, input: call.input, summary: described.summary, changes: described.changes });
+    this.patchTool(itemId, { access: tool.access, connector: tool.connector, input, summary: described.summary, approvalSummary, changes: described.changes });
     if (this.stopRequested) return this.interrupt(itemId);
 
     if (tool.access === "interaction") {
@@ -427,8 +438,8 @@ export class Agent {
     this.patchTool(itemId, { status: "running" });
     let outcome: ToolOutcome;
     try {
-      outcome = await this.env.runTool(call.name, call.input);
-      if (tool.stage && !outcome.isError) outcome = await this.env.runStage(tool.stage, call.input, outcome);
+      outcome = await this.env.runTool(call.name, input);
+      if (tool.stage && !outcome.isError) outcome = await this.env.runStage(tool.stage, input, outcome);
     } catch (error) {
       outcome = jsonError({ code: "host_error", message: errorMessage(error) });
     }

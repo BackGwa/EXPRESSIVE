@@ -139,6 +139,7 @@ body,
 .tool-details,
 .code-block,
 .approval-lines,
+.approval-summary,
 input,
 textarea {
   -webkit-user-select: text;
@@ -550,6 +551,21 @@ textarea {
 
 .approval-line {
   overflow-wrap: anywhere;
+}
+
+.approval-details > summary {
+  padding: 4px 0;
+  color: var(--text-secondary);
+  font-size: var(--font-ui);
+  cursor: pointer;
+}
+
+.approval-details > summary:hover {
+  color: var(--text);
+}
+
+.approval-details[open] > summary {
+  margin-bottom: 4px;
 }
 
 .reject-form {

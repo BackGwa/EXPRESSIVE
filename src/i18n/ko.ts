@@ -344,6 +344,7 @@ export const ko: Record<MessageKey, string> = {
   "ui.thinking": "생각 중",
   "ui.thought": "생각함 · {seconds}초",
   "ui.opsCount": "작업 {count}개",
+  "ui.approvalDetails": "변경 상세",
   "ui.approve": "승인",
   "ui.reject": "거부",
   "ui.rejectReason": "거부 사유",

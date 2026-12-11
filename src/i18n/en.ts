@@ -342,6 +342,7 @@ export const en = {
   "ui.thinking": "Thinking",
   "ui.thought": "Thought for {seconds}s",
   "ui.opsCount": "{count} changes",
+  "ui.approvalDetails": "Change details",
   "ui.approve": "Approve",
   "ui.reject": "Reject",
   "ui.rejectReason": "Reason",

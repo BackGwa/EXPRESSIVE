@@ -97,7 +97,7 @@ export const editFootage: ToolDefinition = {
     return t("tool.edit_footage", { item: itemLabel(input.item_id) });
   },
   describeChanges(input, t) {
-    return [t("op.edit_footage", { item: itemLabel(input.item_id), fields: Object.keys(input).filter((key) => key !== "item_id").join(", ") })];
+    return [t("op.edit_footage", { item: itemLabel(input.item_id), fields: Object.keys(input).filter((key) => key !== "item_id" && key !== "summary").join(", ") })];
   },
   execute(input) {
     return runWrite("EXPRESSIVE: interpret footage", () => {
@@ -187,7 +187,7 @@ export const editParagraphs: ToolDefinition = {
     return t("tool.edit_paragraphs", { target: layerLabel(input.layer_id) });
   },
   describeChanges(input, t) {
-    return [t("op.edit_paragraphs", { layer: layerLabel(input.layer_id), fields: Object.keys(input).filter((key) => key !== "layer_id").join(", ") })];
+    return [t("op.edit_paragraphs", { layer: layerLabel(input.layer_id), fields: Object.keys(input).filter((key) => key !== "layer_id" && key !== "summary").join(", ") })];
   },
   execute(input) {
     return runWrite("EXPRESSIVE: edit paragraphs", () => {

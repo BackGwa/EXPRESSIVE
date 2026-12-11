@@ -344,6 +344,7 @@ export const ja: Record<MessageKey, string> = {
   "ui.thinking": "思考中",
   "ui.thought": "{seconds} 秒考えました",
   "ui.opsCount": "{count} 件の変更",
+  "ui.approvalDetails": "変更の詳細",
   "ui.approve": "承認",
   "ui.reject": "拒否",
   "ui.rejectReason": "拒否の理由",

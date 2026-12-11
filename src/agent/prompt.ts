@@ -61,6 +61,20 @@ export function buildToolSpecs(settings: FeatureSettings, tools: HostTool[], ski
   };
   const specs: ToolSpec[] = tools
     .filter((tool) => (settings.memoryEnabled || tool.native !== "memory") && (!tool.feature || features[tool.feature]))
-    .map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...(tool.native ? { native: tool.native } : {}) }));
+    .map(({ name, description, inputSchema, access, connector, native }) => ({
+      name,
+      description,
+      inputSchema: access === "write" && connector === undefined && !inputSchema.properties?.summary
+        ? {
+            ...inputSchema,
+            properties: {
+              ...inputSchema.properties,
+              summary: { type: "string", description: "One sentence in the user's language explaining what this call will change and why." },
+            },
+            required: [...(inputSchema.required ?? []), "summary"],
+          }
+        : inputSchema,
+      ...(native ? { native } : {}),
+    }));
   return settings.webAccess ? [...specs, WEB_TOOLS] : specs;
 }

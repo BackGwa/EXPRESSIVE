@@ -12,27 +12,36 @@ export function ApprovalCard({ item }: { item: ToolItem }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const isScript = item.name === "run_script";
+  const changes = isScript || item.name === "run_skill_script" ? item.changes.slice(1) : item.changes;
   const title = item.connector ? t("approval.connector", { connector: item.connector }) : t(`approval.${item.name}` as MessageKey);
+  const changeDetails = changes.length > 0 && (
+    isScript ? <div className="code-block">{changes[0]}</div> : (
+      <div className="approval-lines">
+        {changes.map((line, index) => (
+          <div key={index} className="approval-line">{line}</div>
+        ))}
+      </div>
+    )
+  );
 
   return (
     <div className="card approval">
       <div className="card-head">
         <Icon name={isScript ? "code" : "pencil"} tone="warm" />
         <span className="card-title">{title}</span>
-        {!isScript && <span className="muted small push">{t("ui.opsCount", { count: item.changes.length })}</span>}
+        {!isScript && <span className="muted small push">{t("ui.opsCount", { count: changes.length })}</span>}
       </div>
-      {isScript ? (
+      {item.approvalSummary ? (
         <>
-          <div className="approval-line">{item.changes[0]}</div>
-          <div className="code-block">{item.changes[1]}</div>
+          <div className="approval-line approval-summary">{item.approvalSummary}</div>
+          {changeDetails && (
+            <details className="approval-details">
+              <summary>{t("ui.approvalDetails")}</summary>
+              {changeDetails}
+            </details>
+          )}
         </>
-      ) : (
-        <div className="approval-lines">
-          {item.changes.map((line, index) => (
-            <div key={index} className="approval-line">{line}</div>
-          ))}
-        </div>
-      )}
+      ) : changeDetails}
       {rejecting ? (
         <div className="reject-form">
           <Field multiline className="field" placeholder={t("ui.rejectReason")} value={reason} onChange={setReason} />

@@ -42,6 +42,7 @@ export type TranscriptItem =
       connector?: string;
       status: ToolStatus;
       summary: string;
+      approvalSummary?: string;
       changes: string[];
       input: Record<string, unknown>;
       output: string | null;
