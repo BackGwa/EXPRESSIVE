@@ -27,6 +27,9 @@ EXPRESSIVE requires After Effects 27.1 or later.
 > [!NOTE]
 > For now, only BYOK with an Anthropic API key is supported.
 
+> [!IMPORTANT]
+> After Effects 27.1 is currently available only as After Effects (Beta), where Creative Cloud cannot install the `.ccx` package yet.
+
 1. Download the latest `.ccx` package from [Releases](https://github.com/BackGwa/EXPRESSIVE/releases)
 2. Open the downloaded file to install it through Creative Cloud
 3. Open the panel from **Window > UXP Plugins** in After Effects
