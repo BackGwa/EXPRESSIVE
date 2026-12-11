@@ -247,7 +247,7 @@ function PersonalTab({ onOpenMemory }: { onOpenMemory: () => void }) {
   );
 }
 
-const REPOSITORY_URL = "https://github.com/BackGwa/EXPRESSIVE";
+const REPOSITORY_URL = "https://github.com/EXPRESSIVE-AE/EXPRESSIVE";
 
 const CONTRIBUTORS = ["BackGwa"];
 
