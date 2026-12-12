@@ -438,7 +438,7 @@ function skillDetail(skill: SkillInfo, t: ReturnType<typeof useT>): string {
   return count > 0 ? `${skill.description} · ${t("ui.skills.scripts", { count })}` : skill.description;
 }
 
-function SkillRow({ skill, onRemove }: { skill: SkillInfo; onRemove: () => void }) {
+function SkillRow({ skill, onExport, onRemove }: { skill: SkillInfo; onExport: () => void; onRemove: () => void }) {
   const t = useT();
   const controller = useController();
   const app = useAppState();
@@ -455,7 +455,13 @@ function SkillRow({ skill, onRemove }: { skill: SkillInfo; onRemove: () => void 
           </span>
         </Pressable>
         <Toggle on={enabled} label={skill.name} onChange={(on) => void controller.setSkillEnabled(skill.name, on)} />
-        <ActionMenu label={t("ui.more")} actions={[{ label: t("ui.skills.remove"), danger: true, onSelect: onRemove }]} />
+        <ActionMenu
+          label={t("ui.more")}
+          actions={[
+            { label: t("ui.skills.export"), onSelect: onExport },
+            { label: t("ui.skills.remove"), danger: true, onSelect: onRemove },
+          ]}
+        />
       </div>
       {open && (
         <div className="connector-detail">
@@ -494,6 +500,10 @@ function SkillsTab() {
     setPreview(null);
     controller.installSkill().catch((reason: unknown) => setError(errorMessage(reason)));
   };
+  const exportArchive = (name: string) => {
+    setError(null);
+    controller.exportSkill(name).catch((reason: unknown) => setError(errorMessage(reason)));
+  };
 
   return (
     <>
@@ -510,7 +520,7 @@ function SkillsTab() {
       >
         {error && <div className="small danger">{error}</div>}
         {app.skills.map((skill) => (
-          <SkillRow key={skill.name} skill={skill} onRemove={() => setRemoving(skill)} />
+          <SkillRow key={skill.name} skill={skill} onExport={() => exportArchive(skill.name)} onRemove={() => setRemoving(skill)} />
         ))}
       </Section>
       <Dialog

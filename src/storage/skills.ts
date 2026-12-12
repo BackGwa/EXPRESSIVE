@@ -1,7 +1,7 @@
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import type { storage } from "uxp";
 import type { SkillFile, SkillInfo, SkillPreview } from "../shared/protocol";
-import { childEntry, childFolder, dataFolder, readText, removeEntry } from "./files";
+import { childEntry, childFolder, copyFile, dataFolder, readText, removeEntry } from "./files";
 
 const uxp = require("uxp");
 
@@ -95,6 +95,10 @@ export async function skillFolderPath(name: string): Promise<string> {
   return (await skillFolder(name)).nativePath.replace(/[\\/]$/, "");
 }
 
+export async function readSkillBytes(name: string, path: string): Promise<ArrayBuffer> {
+  return (await (await skillFile(name, path)).read({ format: uxp.storage.formats.binary })) as ArrayBuffer;
+}
+
 export async function readSkillFile(name: string, path: string): Promise<string> {
   return readText(await skillFile(name, path));
 }
@@ -143,6 +147,37 @@ export async function previewSkillArchive(): Promise<SkillPreview | null> {
   return { ...info, exists: (await childEntry(await skillsRoot(), name)) !== null };
 }
 
+export type NewSkillFile = { path: string; text: string } | { path: string; source: storage.File };
+
+export async function createSkill(name: string, description: string, instructions: string, files: NewSkillFile[]): Promise<SkillInfo> {
+  if (!NAME_PATTERN.test(name)) throw new Error(`The skill name ${name} may contain only lowercase letters, numbers and hyphens, up to 64 characters.`);
+  const summary = description.replace(/\s+/g, " ").trim();
+  if (!summary) throw new Error("The skill needs a description.");
+  const paths = files.map((file) => safeSegments(file.path).join("/"));
+  if (paths.includes(SKILL_FILE)) throw new Error(`${SKILL_FILE} is written from instructions and cannot be given as a file.`);
+  const duplicate = paths.find((path, index) => paths.indexOf(path) !== index);
+  if (duplicate) throw new Error(`The file ${duplicate} is given more than once.`);
+  const root = await skillsRoot();
+  if (await childEntry(root, name)) throw new Error(`A skill named ${name} is already installed.`);
+  const skillText = `---\nname: ${name}\ndescription: ${summary}\n---\n\n${instructions.trim()}\n`;
+  const folder = await root.createFolder(name);
+  try {
+    await (await folder.createFile(SKILL_FILE)).write(skillText, { format: uxp.storage.formats.utf8 });
+    for (const [index, file] of files.entries()) {
+      const segments = paths[index]!.split("/");
+      let target = folder;
+      for (const segment of segments.slice(0, -1)) target = await childFolder(target, segment);
+      const fileName = segments[segments.length - 1]!;
+      if ("text" in file) await (await target.createFile(fileName, { overwrite: true })).write(file.text, { format: uxp.storage.formats.utf8 });
+      else await copyFile(file.source, target, fileName);
+    }
+  } catch (error) {
+    await removeEntry(folder);
+    throw error;
+  }
+  return describe(name, skillText, [SKILL_FILE, ...paths]);
+}
+
 export async function installPendingSkill(): Promise<void> {
   if (!pending) throw new Error("There is no skill waiting to be installed.");
   const { name, files } = pending;
@@ -162,6 +197,20 @@ export async function installPendingSkill(): Promise<void> {
 
 export function discardPendingSkill(): void {
   pending = null;
+}
+
+export async function exportSkill(name: string): Promise<boolean> {
+  const folder = await skillFolder(name);
+  const target = await uxp.storage.localFileSystem.getFileForSaving(`${name}.zip`, { types: ["zip"] });
+  if (!target) return false;
+  const entries: Record<string, Uint8Array> = {};
+  for (const path of await listFiles(folder)) {
+    const bytes = (await (await skillFile(name, path)).read({ format: uxp.storage.formats.binary })) as ArrayBuffer;
+    entries[`${name}/${path}`] = new Uint8Array(bytes);
+  }
+  const archive = zipSync(entries);
+  await target.write(archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength) as ArrayBuffer, { format: uxp.storage.formats.binary });
+  return true;
 }
 
 export async function deleteSkill(name: string): Promise<void> {

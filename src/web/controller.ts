@@ -121,7 +121,11 @@ export class Controller {
       captureContext: () => callHost("captureContext"),
       captureEnvironment: () => callHost("captureEnvironment"),
       describeTool: (name, input) => callHost("describeTool", { name, input, language: this.state.language }),
-      runTool: (name, input) => callHost("runTool", { name, input }),
+      runTool: async (name, input) => {
+        const outcome = await callHost("runTool", { name, input });
+        if (name === "write_skill" && !outcome.isError) await this.refreshSkills();
+        return outcome;
+      },
       runStage,
       saveSession: (session) => callHost("saveSession", session),
     });
@@ -366,6 +370,10 @@ export class Controller {
 
   discardSkill(): Promise<void> {
     return callHost("discardSkill");
+  }
+
+  exportSkill(name: string): Promise<boolean> {
+    return callHost("exportSkill", name);
   }
 
   async deleteSkill(name: string): Promise<void> {

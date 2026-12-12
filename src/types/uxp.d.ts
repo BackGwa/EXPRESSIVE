@@ -33,6 +33,7 @@ declare module "uxp" {
       getEntryWithUrl(url: string): Promise<Entry>;
       getTemporaryFolder(): Promise<Folder>;
       getFileForOpening(options?: { types?: string[]; allowMultiple?: boolean }): Promise<File | File[] | null>;
+      getFileForSaving(suggestedName: string, options?: { types?: string[] }): Promise<File | null>;
     };
 
     const secureStorage: {

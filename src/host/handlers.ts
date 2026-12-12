@@ -10,7 +10,7 @@ import { dataFolder } from "../storage/files";
 import { ensureProjectId, readProjectId } from "../storage/project-meta";
 import { deleteMemory, listMemoryFiles, readMemoryFile, writeMemoryFile } from "../storage/memory";
 import { deleteProjectSessions, deleteSession, listAllSessions, loadSession, saveSession } from "../storage/sessions";
-import { deleteSkill, discardPendingSkill, installPendingSkill, listSkills, previewSkillArchive } from "../storage/skills";
+import { deleteSkill, discardPendingSkill, exportSkill, installPendingSkill, listSkills, previewSkillArchive } from "../storage/skills";
 import { loadApiKey, loadSettings, removeApiKey, removeConnectorToken, saveApiKey, saveConnectorToken, saveSettings } from "../storage/settings";
 import { toErrorPayload } from "../tools/errors";
 import { findTool, TOOLS } from "../tools/registry";
@@ -130,6 +130,7 @@ export const handlers: Handlers = {
   installSkill: installPendingSkill,
   discardSkill: discardPendingSkill,
   deleteSkill,
+  exportSkill,
   saveConnectorToken: ({ id, token }) => (token ? saveConnectorToken(id, token) : removeConnectorToken(id)),
   openUrl: async (url) => {
     if (!url.startsWith("https://")) throw new Error(`Only https addresses can be opened: ${url}`);

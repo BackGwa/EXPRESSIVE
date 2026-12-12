@@ -32,6 +32,7 @@ import { checkGlyphs, getRenderQueue, listEffects, listFonts } from "./read/cata
 import { getSelection } from "./read/selection";
 import { readSkill } from "./read/skills";
 import { runSkillScript } from "./write/skill-script";
+import { writeSkill } from "./write/write-skill";
 import { listSessionsTool, readSession, searchSessions } from "./read/sessions";
 import { runScript } from "./run-script";
 import type { ToolDefinition } from "./types";
@@ -101,6 +102,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   runScript,
   readSkill,
   runSkillScript,
+  writeSkill,
   memory,
   askUser,
 ];

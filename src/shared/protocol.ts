@@ -151,6 +151,7 @@ export interface HostApi {
   installSkill(): void;
   discardSkill(): void;
   deleteSkill(name: string): void;
+  exportSkill(name: string): boolean;
 }
 
 export type HostMethod = keyof HostApi;
